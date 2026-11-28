@@ -120,6 +120,27 @@
             sources: { syllables: 'Syllables', words: 'Words', phrases: 'Phrases', sentences: 'Sentences', stories: 'Stories', approaches: 'Approaches' },
             read: child => ({ level: null, plan: child.intervention || null, sessions: (child.summary?.sessions || []).map(s => ({ date: s.date, kind: 'assessment', source: s.part, skills: { [s.part]: { correct: s.percent ?? 0, total: 100 } }, raw: s })) }),
             table: account => articulationTable(account) },
+        { id: 'bw', logo: '../../before-the-word/icons/icon-192.png', name: 'قبل الكلمة', color: '#2f7d8c', key: 'before-word-children-v1', url: '../../before-the-word/', goals: '../../before-the-word/assets/intervention-goals.js',
+            // Prelinguistic skills: 16 sessions; sessions 1 and 16 are probe assessments (✓ 2, ◐ 1, ✗ 0).
+            skills: { A: 'الانتباه', B: 'اتباع الإشارة', C: 'المشاركة', D: 'التقليد', E: 'تبادل الأدوار', F: 'الإشارات', G: 'الأصوات' },
+            sources: { session: 'جلسة', assessment: 'تقييم' },
+            read: child => ({ level: null, plan: child.bw?.intervention || null,
+                sessions: Object.values(child.bw?.sessions || {}).filter(s => s.date && !s.skipped).map(s => {
+                    const skills = {};
+                    if (s.probes) for (const [id, v] of Object.entries(s.probes)) { const k = skills[id[0]] ||= { correct: 0, total: 0 }; k.correct += v; k.total += 2; }
+                    for (const b of s.blocks || []) { const k = skills[b.skill] ||= { correct: 0, total: 0 }; for (const v of b.trials || []) { k.correct += v; k.total += 2; } }
+                    return { date: s.date, kind: s.probes ? 'assessment' : 'session', source: s.probes ? 'assessment' : 'session', skills, raw: s };
+                }) }) },
+        { id: 'fluency', logo: '../../fluency-flow/assets/icons/icon-192.png', name: 'كلام وطلاقة', color: '#3d7a6a', key: 'fluency-children-v1', url: '../../fluency-flow/kids.html', goals: '../../fluency-flow/assets/kids/intervention-goals.js',
+            // Young children's mode: 16 sessions of smooth-speech games (✓ 2, ◐ 1, ✗ 0) and the parents' daily 0–9 rating.
+            skills: { B: 'التنفس', T: 'كلام السلحفاة', O: 'البداية السهلة', P: 'كلام سلس بالصور' },
+            sources: { session: 'جلسة', assessment: 'تقييم' },
+            read: child => ({ level: null, plan: child.ff?.intervention || null,
+                sessions: Object.values(child.ff?.sessions || {}).filter(s => s.date && !s.skipped).map(s => {
+                    const skills = {};
+                    for (const b of s.blocks || []) { const k = skills[b.skill] ||= { correct: 0, total: 0 }; for (const v of b.trials || []) { k.correct += v; k.total += 2; } }
+                    return { date: s.date, kind: s.test ? 'assessment' : 'session', source: s.test ? 'assessment' : 'session', skills, raw: s };
+                }) }) },
     ];
     // تدريب النطق: each sound by level as a colour grid (green reached 80% twice, gold working, dash not practised),
     // the latest test, the error patterns and home practice, from the app's own summary of the child.
@@ -354,7 +375,7 @@
     const assessmentSection = a => `<section class="dash-app dash-assessment" style="--app:#475569"><header><h3>${esc(a.title)}</h3><span class="dash-source" data-from="${a.from.role}">${esc(sourceLabel(a.from))}</span><span class="dash-level">${a.date ? date(a.date) : date(a.from.exported)}</span>${a.ref.startsWith('cloud:') ? `<button type="button" class="dash-icon dash-danger" data-remove-assessment="${esc(a.ref)}" aria-label="حذف هذا التقييم من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button>` : ''}</header>
         ${a.sections.filter(section => section.items.length).map(section => `<details><summary>${esc(section.title)} <small>(${section.items.length})</small></summary><dl>${section.items.map(item => `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value).replace(/\n/g, '<br>')}</dd></div>`).join('')}</dl></details>`).join('')}</section>`;
     // ---- Board tools for the clinic's database ----
-    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic'];
+    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic', 'bw', 'fluency'];
     // Two taps for anything that deletes: the first turns the button red for three seconds.
     function twoTaps(button, action, again = 'اضغط مرة أخرى للتأكيد') {
         button.onclick = async () => {
