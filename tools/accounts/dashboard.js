@@ -339,14 +339,47 @@
         if (!open) { $('#dash-gate input').value = ''; $('#dash-gate input').focus(); return; }
         if (current) renderChild(); else renderList();
     }
+    // ---- The children list: built for 100+ children. It opens on «يحتاج انتباهك», not on everyone. ----
+    let filter = 'attention';
+    const DAY = 864e5;
+    function statusOf(child) {
+        const now = Date.now(), idle = child.last ? Math.floor((now - child.last) / DAY) : null;
+        const until = child.cloud?.until ? Date.parse(child.cloud.until) : null;
+        const tests = child.accounts.flatMap(a => a.sessions.filter(s => s.kind === 'assessment'));
+        const parts = tests.flatMap(s => Object.values(s.skills)), total = sum(parts, 'total');
+        const avg = total ? Math.round(sum(parts, 'correct') / total * 100) : null;
+        const flags = [];
+        if (until != null && until < now) flags.push({ rank: 0, tone: 'clay', text: 'انتهى الحساب' });
+        if (idle != null && idle >= 7) flags.push({ rank: 1, tone: 'clay', text: `لم يتدرّب منذ ${idle} يوماً`, idle });
+        if (until != null && until >= now && until - now <= 14 * DAY) flags.push({ rank: 2, tone: 'amber', text: `ينتهي بعد ${Math.ceil((until - now) / DAY)} أيام` });
+        if (child.cloud && until == null) flags.push({ rank: 3, tone: 'amber', text: 'الحساب بلا مدة' });
+        if (avg != null && avg >= 80) flags.push({ rank: 4, tone: 'sage', text: 'وصل إلى 80%: هدف جديد؟' });
+        return { idle, avg, flags, active: idle != null && idle < 7, expiring: flags.some(f => f.rank === 0 || f.rank === 2), inactive: flags.some(f => f.rank === 1) };
+    }
+    const FILTERS = { attention: ['يحتاج انتباهك', c => c.status.flags.length], active: ['نشط هذا الأسبوع', c => c.status.active], inactive: ['لم يتدرّب منذ 7 أيام', c => c.status.inactive], expiring: ['ينتهي حسابه', c => c.status.expiring], all: ['الكل', () => true] };
     function renderList() {
-        const query = normalizeName($('#dash-search').value), all = children(), list = all.filter(child => normalizeName(child.name).includes(query));
+        const raw = $('#dash-search').value.trim(), query = normalizeName(raw), digits = raw.replace(/\D/g, '');
+        const all = children().map(child => ({ ...child, status: statusOf(child) }));
+        const found = all.filter(child => !raw || normalizeName(child.name).includes(query) || (digits.length >= 2 && String(child.cloud?.code || '').includes(digits)));
+        if (filter === 'attention' && !all.some(FILTERS.attention[1])) filter = 'all';
+        const list = (raw ? found : found.filter(FILTERS[filter][1])).sort((a, b) => filter === 'attention' && !raw
+            ? (a.status.flags[0]?.rank ?? 9) - (b.status.flags[0]?.rank ?? 9) || (b.status.flags[0]?.idle || 0) - (a.status.flags[0]?.idle || 0) : 0);
         $('#dash-count').textContent = `${all.length} طفل`;
+        let tabs = $('#dash-filters');
+        if (!tabs) { tabs = document.createElement('nav'); tabs.id = 'dash-filters'; tabs.className = 'dash-filters'; tabs.setAttribute('aria-label', 'تصفية الأطفال'); $('#dash-search').after(tabs); }
+        tabs.hidden = !!raw;
+        tabs.innerHTML = Object.entries(FILTERS).map(([id, [label, test]]) => `<button type="button" data-filter="${id}" aria-pressed="${filter === id}" data-tone="${id === 'inactive' || id === 'expiring' ? 'warn' : ''}">${label} <b>${all.filter(test).length}</b></button>`).join('');
+        tabs.querySelectorAll('[data-filter]').forEach(button => { button.onclick = () => { filter = button.dataset.filter; renderList(); }; });
         const line = $('#dash-cloud-line'); line.hidden = !window.SpeechCloud; line.dataset.state = cloud.error ? 'error' : cloud.user ? 'on' : 'off';
         line.textContent = cloud.error || (cloud.user ? (cloud.busy ? 'جارٍ التحميل من قاعدة بيانات العيادة…' : `متصل بقاعدة بيانات العيادة · ${cloud.children.length} طفل محفوظ`) : 'سجّل الدخول بحساب العيادة (زر السحابة) لعرض ما حُفظ في قاعدة البيانات.');
-        $('#dash-children').replaceChildren(...list.map(child => {
-            const button = document.createElement('button'); button.type = 'button'; button.className = 'dash-child-card'; button.setAttribute('role', 'listitem');
-            button.innerHTML = `<strong>${esc(child.name)}${child.cloud?.code ? ` <bdi class="dash-code" dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi>` : ''}</strong><span class="dash-apps">${child.accounts.map(a => `<i class="dash-app-chip" style="--app:${a.app.color}"${a.from ? ` title="${esc(sourceLabel(a.from))}"` : ''}>${badge(a.app, 's')}${a.from ? '<small>' + esc(ROLES[a.from.role] || '') + '</small>' : ''}</i>`).join('')}${child.assessments.length ? `<i style="--app:#475569">تقييم (${child.assessments.length})</i>` : ''}</span><small>${child.last ? 'آخر جلسة ' + date(child.last) : 'لا توجد جلسات بعد'}</small>`;
+        $('#dash-children').replaceChildren(...list.map((child, index) => {
+            const button = document.createElement('button'); button.type = 'button'; button.className = 'dash-row'; button.setAttribute('role', 'listitem');
+            button.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
+            const flag = child.status.flags[0], apps = [...new Map(child.accounts.map(a => [a.app.id, a.app])).values()];
+            button.innerHTML = `<span class="dash-row-name"><b>${esc(child.name)}</b><small>${child.cloud?.code ? `<bdi dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi> · ` : ''}${child.last ? 'آخر جلسة ' + date(child.last) : 'لا جلسات بعد'}</small></span>
+                <span class="dash-row-apps">${apps.map(app => badge(app, 's')).join('')}${child.assessments.length ? `<i class="dash-row-assess">تقييم ${child.assessments.length}</i>` : ''}</span>
+                ${flag ? `<span class="dash-flag" data-tone="${flag.tone}">${esc(flag.text)}</span>` : '<span></span>'}
+                <span class="dash-row-pct">${child.status.avg == null ? '—' : child.status.avg + '<small>%</small>'}</span>`;
             button.onclick = () => { current = child.key; view = 'all'; route(); window.scrollTo(0, 0); };
             return button;
         }));
@@ -356,9 +389,9 @@
             devBox.innerHTML = `<summary>الأجهزة المرتبطة بالعيادة (${cloud.devices.length})</summary><ul>${cloud.devices.map(d => `<li><span><b>${esc(d.label || 'جهاز')}</b><small>${esc(ROLES[d.role] || '')} · ${d.all ? 'كل الأطفال' : `${(d.children || []).length} طفل`} · ${date(d.joined)}</small></span><button type="button" class="dash-icon" data-remove-device="${esc(d.id)}" aria-label="فصل ${esc(d.label || 'الجهاز')}" title="فصل الجهاز">${TRASH}</button></li>`).join('')}</ul>`;
             devBox.querySelectorAll('[data-remove-device]').forEach(button => twoTaps(button, async () => { await window.SpeechCloud.removeDevice(button.dataset.removeDevice); await refreshCloud(); }, 'اضغط مرة أخرى لفصل الجهاز'));
         }
-        $('#dash-empty').textContent = all.length ? 'لا يوجد اسم مطابق.' : 'لا يوجد أطفال بعد. اضغط + لإضافة طفل.';
+        $('#dash-empty').textContent = !all.length ? 'لا يوجد أطفال بعد. اضغط + لإضافة طفل.' : raw ? 'لا يوجد اسم أو رقم مطابق.' : 'لا أحد في هذه القائمة الآن.';
     }
-    const bar = (label, value, color, detail) => `<div class="dash-bar"><span class="dash-bar-label">${esc(label)}</span><span class="dash-bar-track"><i style="width:${value ?? 0}%;background:${color}"></i></span><b dir="ltr">${value == null ? '—' : value + '%'}</b>${detail ? `<small>${detail}</small>` : ''}</div>`;
+    const bar = (label, value, color, detail) => `<div class="dash-bar"><span class="dash-bar-label">${esc(label)}</span><span class="dash-bar-track"><i style="width:${value ?? 0}%;background:${color}"></i><em class="dash-goal-mark" title="معيار النجاح 80%"></em></span><b dir="ltr">${value == null ? '—' : value + '%'}</b>${detail ? `<small>${detail}</small>` : ''}</div>`;
     async function appSection(account) {
         const t = totals(account), app = account.app;
         const bank = await goalBank(app), goals = goalStates(bank, account.plan, account.child);
@@ -521,13 +554,33 @@
             ${apps ? `<ul class="dash-use-apps">${apps}</ul>` : ''}
             <p class="dash-note">يُحسب الوقت حين يكون حساب الطفل مفتوحاً والتطبيق على الشاشة ويُستخدم؛ يتوقف بعد دقيقتين دون لمس. المجموع منذ البداية: ${minutesText(allTime)}.</p></section>`;
     }
+    // One line per app: sessions by who did them, the average, and a small trend of the last tests.
+    function ledger(child) {
+        const byApp = new Map(); for (const a of child.accounts) { const list = byApp.get(a.app.id) || []; list.push(a); byApp.set(a.app.id, list); }
+        const missing = child.cloud ? (child.cloud.apps || []).filter(id => !byApp.has(id)) : [];
+        if (!byApp.size && !missing.length && !(child.cloud && cloud.user)) return '';
+        const rows = [...byApp.values()].map(list => {
+            const app = list[0].app, sessions = list.flatMap(a => a.sessions.map(s => ({ ...s, role: a.from?.role || 'therapist' })));
+            const tests = sessions.filter(s => s.kind === 'assessment').sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
+            const parts = tests.flatMap(s => Object.values(s.skills)), total = sum(parts, 'total'), pct = total ? Math.round(sum(parts, 'correct') / total * 100) : null;
+            const by = role => sessions.filter(s => s.role === role).length, th = by('therapist') + by('other'), pa = by('parents');
+            const points = tests.slice(-8).map(scoreOf).filter(v => v != null);
+            const line = points.length > 1 ? points.map((v, i) => `${(i / (points.length - 1) * 68 + 1).toFixed(1)} ${(22 - v / 100 * 20).toFixed(1)}`).join(' L') : '';
+            return `<button type="button" class="dash-ledger-row" style="--app:${app.color}" data-ledger="${list.length === 1 ? list[0].ref : 'all'}">${badge(app, 's')}<span><b>${esc(app.name)}</b><small>${sessions.length} جلسة${th ? ` · المعالج ${th}` : ''}${pa ? ` · الأهل ${pa}` : ''}</small></span>
+                <svg class="dash-spark" viewBox="0 0 70 24" aria-hidden="true">${line ? `<path d="M${line}"/>` : '<path class="dash-spark-none" d="M1 20H69"/>'}</svg><strong>${pct == null ? '—' : pct + '<small>%</small>'}</strong></button>`;
+        });
+        const waiting = missing.map(id => APPS.find(app => app.id === id)).filter(Boolean).map(app => `<div class="dash-ledger-row" data-waiting style="--app:${app.color}">${badge(app, 's')}<span><b>${esc(app.name)}</b><small>أضيف · لا جلسات بعد</small></span></div>`);
+        return `<section class="dash-ledger" aria-label="التطبيقات"><header><h3>التطبيقات</h3>${child.cloud && cloud.user ? '<button type="button" class="dash-add-app-btn" data-add-app aria-expanded="false">+ تطبيق</button>' : ''}</header>${rows.join('')}${waiting.join('')}</section>`;
+    }
     async function renderChild() {
         const child = children().find(entry => entry.key === current);
         if (!child) { current = null; route(); return; }
         const host = $('#dash-child'), accountsShown = view === 'all' ? child.accounts : child.accounts.filter(a => a.ref === view);
         const others = accounts().filter(a => !child.accounts.some(own => own.ref === a.ref));
         host.innerHTML = `<div class="dash-child-head"><button type="button" class="dash-icon" data-back aria-label="كل الأطفال" title="كل الأطفال"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><h2 id="dash-child-name">${esc(child.name)}</h2>${child.cloud?.code ? `<span class="dash-code" title="رقم الطفل">رقم الطفل <bdi dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi></span>` : ''}<button type="button" class="dash-print" data-print><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>طباعة</button></div>
-            ${cloudTools(child)}
+            ${ledger(child)}
+            ${child.cloud && cloud.user ? `<div class="dash-add-app" hidden></div>` : ''}
+            ${cloud.user ? `<details class="dash-settings"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>الحساب والمشاركة والتطبيقات</summary>${cloudTools(child)}</details>` : ''}
             ${usageSection(child)}
             <nav class="dash-tabs" aria-label="التطبيقات">${[['all', 'كل التطبيقات'], ...child.accounts.map(a => [a.ref, badge(a.app) + (a.from ? `<small>${esc(ROLES[a.from.role] || '')}</small>` : '')]), ...(child.assessments.length ? [['assess', 'التقييمات']] : [])].map(([id, label]) => `<button type="button" data-view="${id}" aria-pressed="${view === id}">${label}</button>`).join('')}</nav>
             <nav class="dash-periods" aria-label="الفترة">${Object.entries(PERIODS).map(([id, [label]]) => `<button type="button" data-period="${id}" aria-pressed="${period === id}">${label}</button>`).join('')}</nav>
@@ -538,6 +591,14 @@
             </details>`;
         host.querySelector('[data-back]').onclick = () => { current = null; route(); };
         wireCloudTools(host, child);
+        host.querySelectorAll('[data-ledger]').forEach(row => { row.onclick = () => { view = row.dataset.ledger; renderChild(); host.querySelector('.dash-sections')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+        const addBox = host.querySelector('.dash-add-app'), addButton = host.querySelector('[data-add-app]');
+        if (addBox && addButton) addButton.onclick = () => {
+            const have = new Set(child.cloud.apps || []), free = APP_IDS.filter(id => !have.has(id));
+            addBox.innerHTML = free.length ? `<p>أضف تطبيقاً لـ ${esc(child.name)}: يظهر عند الأهل بنفس الاسم والرقم.</p><div>${free.map(id => { const app = APPS.find(item => item.id === id); return `<button type="button" class="dash-pill" style="--app:${app.color}" data-add-id="${id}">${badge(app, 's')}${esc(app.name)}</button>`; }).join('')}</div>` : '<p>الطفل مضاف إلى كل التطبيقات.</p>';
+            addBox.hidden = !addBox.hidden; addButton.setAttribute('aria-expanded', String(!addBox.hidden));
+            addBox.querySelectorAll('[data-add-id]').forEach(button => { button.onclick = async () => { button.disabled = true; try { await window.SpeechCloud.setApps(child.cloud.id, [...have, button.dataset.addId]); await refreshCloud(); } catch (error) { cloud.error = window.SpeechCloud.explain(error); route(); } }; });
+        };
         host.querySelectorAll('[data-view]').forEach(button => { button.onclick = () => { view = button.dataset.view; renderChild(); }; });
         host.querySelectorAll('[data-period]').forEach(button => { button.onclick = () => { period = button.dataset.period; renderChild(); }; });
         host.querySelectorAll('[data-link]').forEach(button => { button.onclick = () => { if (child.accounts[0]) link(button.dataset.link, child.accounts[0].ref); renderChild(); }; });
