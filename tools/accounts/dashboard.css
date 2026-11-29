@@ -283,3 +283,8 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-ticker{height:56px;padding:6px 4px;margin:-6px 0;box-sizing:border-box}
 /* No coloured rings around app logos (2026-11-30): a soft shadow only. */
 .dash-logo,.dash-cloud-apps .dash-pill[aria-pressed="false"] .dash-logo{box-shadow:0 1px 3px rgba(17,24,39,.15)}
+/* Delete a child (2026-11-30) */
+.dash-delete{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border:0;border-radius:14px;background:#fdecec;color:#b91c1c;font-weight:700;cursor:pointer}
+.dash-delete svg{width:18px;height:18px}.dash-delete:hover{background:#fbd5d5}
+.dash-delete-list{margin:0 0 12px;padding-inline-start:20px;line-height:1.9}
+.dash-danger-fill{background:#dc2626!important;color:#fff!important}.dash-danger-fill:disabled{opacity:.5}

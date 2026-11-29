@@ -645,7 +645,7 @@
         if (!child) { current = null; route(); return; }
         const host = $('#dash-child'), accountsShown = view === 'all' ? child.accounts : child.accounts.filter(a => a.ref === view);
         const others = accounts().filter(a => !child.accounts.some(own => own.ref === a.ref));
-        host.innerHTML = `<div class="dash-child-head"><button type="button" class="dash-icon" data-back aria-label="كل الأطفال" title="كل الأطفال"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><h2 id="dash-child-name">${esc(child.name)}</h2>${child.cloud?.code ? `<span class="dash-code" title="رقم الطفل">رقم الطفل <bdi dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi></span>` : ''}<button type="button" class="dash-print" data-print><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>طباعة</button></div>
+        host.innerHTML = `<div class="dash-child-head"><button type="button" class="dash-icon" data-back aria-label="كل الأطفال" title="كل الأطفال"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button><h2 id="dash-child-name">${esc(child.name)}</h2>${child.cloud?.code ? `<span class="dash-code" title="رقم الطفل">رقم الطفل <bdi dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi></span>` : ''}<button type="button" class="dash-print" data-print><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M7 14h10v7H7z"/></svg>طباعة</button><button type="button" class="dash-delete" data-delete-child>${TRASH}حذف الطفل</button></div>
             ${ledger(child)}
             ${child.cloud && cloud.user ? `<div class="dash-add-app" hidden></div>` : ''}
             ${cloud.user ? `<details class="dash-settings"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></svg>الحساب والمشاركة والتطبيقات</summary>${cloudTools(child)}</details>` : ''}
@@ -672,6 +672,7 @@
         host.querySelectorAll('[data-link]').forEach(button => { button.onclick = () => { if (child.accounts[0]) link(button.dataset.link, child.accounts[0].ref); renderChild(); }; });
         host.querySelectorAll('[data-unlink]').forEach(button => { button.onclick = () => { unlink(button.dataset.unlink); if (button.dataset.unlink === child.key) current = null; route(); }; });
         host.querySelector('[data-print]').onclick = () => choosePrint(child);
+        host.querySelector('[data-delete-child]').onclick = () => deleteDialog(child);
         host.querySelectorAll('[data-app-pdf]').forEach(button => { button.onclick = async () => {
             const list = child.accounts.filter(a => a.ref === button.dataset.appPdf); if (!list.length) return;
             button.disabled = true;
@@ -680,6 +681,40 @@
         }; });
     }
 
+    // ---- Deleting a child (2026-11-30): one button, one confirmation, removes the child from everywhere this page sees ----
+    // This computer's apps (marked deleted the same way the apps do it), imported «ملف الطفل» files, and the clinic's
+    // database (progress, assessments, parents' sign-in and devices linked only to this child).
+    function deletePlan(child) {
+        const local = child.accounts.filter(a => !a.from), files = child.accounts.filter(a => a.ref.startsWith('file:'));
+        const fileIds = imports().filter(entry => files.some(a => a.from?.device === entry.file.device) && normalizeName(entry.file.child?.name) === normalizeName(child.name)).map(entry => entry.id);
+        return { local, fileIds, cloud: child.cloud || null };
+    }
+    let deleteBox;
+    function deleteDialog(child) {
+        if (!deleteBox) { deleteBox = document.createElement('dialog'); deleteBox.className = 'dash-print-dialog dash-delete-dialog'; deleteBox.dir = 'rtl'; document.body.append(deleteBox); }
+        const plan = deletePlan(child), lines = [];
+        if (plan.local.length) lines.push(`هذا الجهاز: ${[...new Set(plan.local.map(a => a.app.name))].join('، ')}`);
+        if (plan.fileIds.length) lines.push(`ملفات مستوردة: ${plan.fileIds.length}`);
+        if (plan.cloud) lines.push(`قاعدة بيانات العيادة${plan.cloud.code ? ` (رقم ${window.SpeechCloud.formatCode(plan.cloud.code)})` : ''}: كل التقدّم والتقييمات، ودخول الأهل`);
+        const needCloud = plan.cloud && !cloud.user;
+        deleteBox.innerHTML = `<h2>حذف ${esc(child.name)}؟</h2><p>سيُحذف نهائياً من:</p><ul class="dash-delete-list">${lines.map(line => `<li>${esc(line)}</li>`).join('') || '<li>لا شيء محفوظ لهذا الطفل.</li>'}</ul>
+            ${needCloud ? '<p class="dash-print-error">سجّل الدخول بحساب العيادة (زر السحابة) أولاً ليُحذف من قاعدة البيانات أيضاً.</p>' : '<p>لا يمكن التراجع عن الحذف.</p>'}
+            <p class="dash-print-error" data-error hidden></p>
+            <footer><button type="button" data-go class="dash-danger-fill"${needCloud ? ' disabled' : ''}>حذف نهائياً</button><button type="button" data-cancel>إلغاء</button></footer>`;
+        deleteBox.querySelector('[data-cancel]').onclick = () => deleteBox.close();
+        deleteBox.querySelector('[data-go]').onclick = async event => {
+            const go = event.currentTarget; go.disabled = true; go.textContent = 'جارٍ الحذف…';
+            try {
+                const now = new Date().toISOString();
+                for (const a of plan.local) { const data = store.get(a.app.key, null); if (!data) continue; data.deletedChildren = { ...data.deletedChildren, [a.id]: now }; store.set(a.app.key, data); }
+                for (const id of plan.fileIds) removeImport(id);
+                if (plan.cloud) await window.SpeechCloud.removeChild(plan.cloud.id);
+                deleteBox.close(); current = null;
+                if (plan.cloud) await refreshCloud(); route(); window.scrollTo(0, 0);
+            } catch (error) { const box = deleteBox.querySelector('[data-error]'); box.hidden = false; box.textContent = window.SpeechCloud?.explain?.(error) || 'تعذّر الحذف. أعد المحاولة.'; go.disabled = false; go.textContent = 'حذف نهائياً'; }
+        };
+        deleteBox.showModal();
+    }
     // ---- Print: choose reports, each downloads as its own PDF ----
     let printDialog;
     function choosePrint(child) {
