@@ -392,6 +392,33 @@
         $('#dash-empty').textContent = !all.length ? 'لا يوجد أطفال بعد. اضغط + لإضافة طفل.' : raw ? 'لا يوجد اسم أو رقم مطابق.' : 'لا أحد في هذه القائمة الآن.';
     }
     const bar = (label, value, color, detail) => `<div class="dash-bar"><span class="dash-bar-label">${esc(label)}</span><span class="dash-bar-track"><i style="width:${value ?? 0}%;background:${color}"></i><em class="dash-goal-mark" title="معيار النجاح 80%"></em></span><b dir="ltr">${value == null ? '—' : value + '%'}</b>${detail ? `<small>${detail}</small>` : ''}</div>`;
+    // The full report of one app, as the app itself shows it: the plan by long-term goal, every short goal with its
+    // value against the 80% criterion (therapist rating 20/40/60/80 or the app's estimate), suggested next goals,
+    // and every session with who did it. Read-only: ratings are changed inside the app (therapist mode).
+    async function fullReport(account, child) {
+        const t = totals(account), app = account.app, bank = await goalBank(app), goals = goalStates(bank, account.plan, account.child);
+        const role = account.from?.role || 'therapist', who = ROLES[role] || 'المعالج';
+        const meter = row => { const v = row.percent; return `<span class="dash-meter" aria-label="${v == null ? 'لم يُقيّم' : v + '%'}">${[20, 40, 60, 80].map(step => `<i data-on="${v != null && v >= step}"></i>`).join('')}</span>`; };
+        const goalRow = (row, state) => `<li class="dash-goal" data-state="${state}"><span class="dash-goal-text">${esc(row.text)}${row.achieved ? `<small>تحقق ${date(row.achieved)}</small>` : row.by ? `<small>${row.by === 'app' ? 'تقدير التطبيق من الجلسات' : 'تقييم المعالج'}</small>` : ''}</span>${state === 'suggested' ? '<b class="dash-goal-tag">مقترح</b>' : `${meter(row)}<b>${row.percent == null ? '—' : row.percent + '%'}</b>`}</li>`;
+        let plan = '';
+        if (goals) {
+            const groups = new Map();
+            for (const [state, rows] of [['done', goals.done], ['working', goals.working], ['suggested', goals.suggested]]) for (const row of rows) {
+                const long = bank.short(row.id)?.long; const key = long?.id || '—';
+                const group = groups.get(key) || { title: long?.title || 'أهداف أخرى', text: long?.text || '', rows: [] }; group.rows.push([row, state]); groups.set(key, group);
+            }
+            plan = `<div class="dash-plan"><header><h4>خطة التدخل</h4><span class="dash-plan-pct"><b>${goals.percent}%</b> الإنجاز · ${goals.done.length} تحققت · ${goals.working.length} قيد العمل</span></header>
+                <p class="dash-plan-rule">يتحقق الهدف عند 80% أو أكثر في 3 جلسات متتالية.</p>
+                ${[...groups.values()].map(g => `<section class="dash-long"><h5>${esc(g.title)}</h5>${g.text ? `<p>${esc(g.text)}</p>` : ''}<ul>${g.rows.map(([row, state]) => goalRow(row, state)).join('')}</ul></section>`).join('')}</div>`;
+        } else plan = account.plan?.goals?.length ? '<p class="dash-note">افتح التطبيق مرة مع الإنترنت لعرض أهدافه هنا.</p>' : '<p class="dash-note">لا توجد خطة تدخل بعد. تُبنى الخطة داخل التطبيق في وضع المعالج.</p>';
+        const sessions = account.sessions.filter(inPeriod).slice().reverse();
+        const history = sessions.length ? `<details class="dash-history"${sessions.length <= 8 ? ' open' : ''}><summary>كل الجلسات <small>(${sessions.length})</small></summary><table><thead><tr><th>التاريخ</th><th>النشاط</th><th>من</th><th>النتيجة</th></tr></thead><tbody>${sessions.map(x => `<tr><td>${date(x.date)}</td><td>${esc(app.sources[x.source] || (x.kind === 'assessment' ? 'اختبار' : 'تدريب'))}</td><td><span class="dash-who" data-role="${role}">${who}</span></td><td dir="ltr">${scoreOf(x) == null ? '—' : scoreOf(x) + '%'}</td></tr>`).join('')}</tbody></table></details>` : '';
+        return `<section class="dash-app dash-full" style="--app:${app.color}"><header><h3 class="dash-app-title">${badge(app, 'l')}<span>تقرير ${esc(app.name)}</span></h3><span class="dash-source" data-from="${account.from ? role : 'here'}">${esc(sourceLabel(account.from))}</span>${account.level ? `<span class="dash-level" data-level="${account.level}">${LEVELS[account.level] || account.level}</span>` : ''}
+            <button type="button" class="dash-pdf" data-app-pdf="${esc(account.ref)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6m-3-3 3 3 3-3"/></svg>PDF</button><a href="${app.url}" class="dash-open">فتح التطبيق</a></header>
+            <div class="dash-stats"><div><strong>${t.sessions}</strong><span>جلسات</span></div><div><strong>${t.tests}</strong><span>اختبارات</span></div><div><strong>${t.last ? date(t.last) : '—'}</strong><span>آخر جلسة</span></div></div>
+            ${Object.entries(app.skills).map(([id, label]) => bar(label, t.skills[id].percent, app.color, t.skills[id].total ? `<bdi dir="ltr">${t.skills[id].correct} / ${t.skills[id].total}</bdi>` : 'لم يُقيّم')).join('')}${app.table ? app.table(account) : ''}
+            ${plan}${history}</section>`;
+    }
     async function appSection(account) {
         const t = totals(account), app = account.app;
         const bank = await goalBank(app), goals = goalStates(bank, account.plan, account.child);
@@ -584,7 +611,7 @@
             ${usageSection(child)}
             <nav class="dash-tabs" aria-label="التطبيقات">${[['all', 'كل التطبيقات'], ...child.accounts.map(a => [a.ref, badge(a.app) + (a.from ? `<small>${esc(ROLES[a.from.role] || '')}</small>` : '')]), ...(child.assessments.length ? [['assess', 'التقييمات']] : [])].map(([id, label]) => `<button type="button" data-view="${id}" aria-pressed="${view === id}">${label}</button>`).join('')}</nav>
             <nav class="dash-periods" aria-label="الفترة">${Object.entries(PERIODS).map(([id, [label]]) => `<button type="button" data-period="${id}" aria-pressed="${period === id}">${label}</button>`).join('')}</nav>
-            <div class="dash-sections">${view === 'all' || view === 'assess' ? child.assessments.map(assessmentSection).join('') : ''}${(await Promise.all((view === 'assess' ? [] : accountsShown).map(appSection))).join('')}</div>
+            <div class="dash-sections">${view === 'all' || view === 'assess' ? child.assessments.map(assessmentSection).join('') : ''}${(await Promise.all((view === 'assess' ? [] : accountsShown).map(a => view === 'all' ? appSection(a) : fullReport(a, child)))).join('')}</div>
             <details class="dash-link"><summary>ربط حساب بنفس الطفل باسم مختلف</summary>
                 ${others.length ? `<p>اختر حساب هذا الطفل في تطبيق آخر إن كُتب اسمه بشكل مختلف.</p><div class="dash-link-list">${others.map(a => `<button type="button" data-link="${a.ref}">${badge(a.app, 's')}${a.from ? '<small>' + esc(ROLES[a.from.role] || '') + '</small>' : ''}${esc(a.name)}</button>`).join('')}</div>` : '<p>لا توجد حسابات أخرى للربط.</p>'}
                 ${child.accounts.length > 1 ? `<p>فك الربط:</p><div class="dash-link-list">${child.accounts.map(a => `<button type="button" data-unlink="${a.ref}">${badge(a.app, 's')}${esc(a.name)} ×</button>`).join('')}</div>` : ''}
@@ -604,6 +631,12 @@
         host.querySelectorAll('[data-link]').forEach(button => { button.onclick = () => { if (child.accounts[0]) link(button.dataset.link, child.accounts[0].ref); renderChild(); }; });
         host.querySelectorAll('[data-unlink]').forEach(button => { button.onclick = () => { unlink(button.dataset.unlink); if (button.dataset.unlink === child.key) current = null; route(); }; });
         host.querySelector('[data-print]').onclick = () => choosePrint(child);
+        host.querySelectorAll('[data-app-pdf]').forEach(button => { button.onclick = async () => {
+            const list = child.accounts.filter(a => a.ref === button.dataset.appPdf); if (!list.length) return;
+            button.disabled = true;
+            try { const doc = await pdfFor(child, list); doc.save(`تقرير-${child.name.replace(/[^\p{L}\p{N}_-]/gu, '_')}-${list[0].app.name}.pdf`); } catch { button.textContent = 'تعذّر'; }
+            finally { button.disabled = false; }
+        }; });
     }
 
     // ---- Print: choose reports, each downloads as its own PDF ----
