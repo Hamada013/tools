@@ -281,3 +281,5 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-share-text summary{cursor:pointer;font-weight:700;color:var(--muted);min-height:40px;display:flex;align-items:center}
 @media(max-width:480px){.dash-share-link{flex-direction:column;align-items:stretch}.dash-qr{margin:0 auto}}
 .dash-ticker{height:56px;padding:6px 4px;margin:-6px 0;box-sizing:border-box}
+/* No coloured rings around app logos (2026-11-30): a soft shadow only. */
+.dash-logo,.dash-cloud-apps .dash-pill[aria-pressed="false"] .dash-logo{box-shadow:0 1px 3px rgba(17,24,39,.15)}
