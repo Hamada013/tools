@@ -250,6 +250,8 @@
     // Assessments from imported files, each with its child's name and its source.
     const assessments = () => imports().flatMap(({ file }) => file.assessments.map((a, index) => ({ ...a, ref: `${fileId(file)}#${index}`, name: a.child?.name || file.child.name, from: { ...file.recorder, exported: file.exported } })));
     // One child = accounts with the same name, plus accounts the therapist linked by hand.
+    const sessionKey = item => item && typeof item === 'object' ? String(item.id ?? item.started ?? item.startedAt ?? item.date ?? item.at ?? '') : '';
+    const whoDid = (session, account) => session.by || account.from?.role || 'therapist';
     function children() {
         const list = accounts(), links = store.get(LINKS_KEY, {}), groups = new Map();
         const root = ref => { const seen = new Set(); while (links[ref] && !seen.has(ref)) { seen.add(ref); ref = links[ref]; } return ref; };
@@ -276,6 +278,8 @@
                 const app = APPS.find(item => item.id === rec.app); if (!app || rec.device === cloud.user?.uid) continue;
                 let read; try { read = app.read(rec.child); } catch { continue; }
                 read.sessions = read.sessions.filter(x => x.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+                // Who did each session: the app marks sessions done with the therapist mode open (speech-sync _by).
+                const by = rec.child?._by || {}; for (const x of read.sessions) x.by = by[sessionKey(x.raw)] || null;
                 group.accounts.push({ ref: `cloud:${child.id}:${rec.id}`, app, id: rec.child.id, name: child.name, created: rec.child.created, child: rec.child, from: { role: rec.role, name: rec.label, exported: rec.updated }, ...read });
             }
             for (const a of cloud.assessments.get(child.id) || []) (group.assessments ||= []).push({ ...a, ref: `cloud:${child.id}:${a.id}`, name: child.name, from: { role: 'therapist', name: a.examiner || '', exported: a.saved } });
@@ -438,7 +442,7 @@
                 ${[...groups.values()].map(g => `<section class="dash-long"><h5>${esc(g.title)}</h5>${g.text ? `<p>${esc(g.text)}</p>` : ''}<ul>${g.rows.map(([row, state]) => goalRow(row, state)).join('')}</ul></section>`).join('')}</div>`;
         } else plan = account.plan?.goals?.length ? '<p class="dash-note">افتح التطبيق مرة مع الإنترنت لعرض أهدافه هنا.</p>' : '<p class="dash-note">لا توجد خطة تدخل بعد. تُبنى الخطة داخل التطبيق في وضع المعالج.</p>';
         const sessions = account.sessions.filter(inPeriod).slice().reverse();
-        const history = sessions.length ? `<details class="dash-history"${sessions.length <= 8 ? ' open' : ''}><summary>كل الجلسات <small>(${sessions.length})</small></summary><table><thead><tr><th>التاريخ</th><th>النشاط</th><th>من</th><th>النتيجة</th></tr></thead><tbody>${sessions.map(x => `<tr><td>${date(x.date)}</td><td>${esc(app.sources[x.source] || (x.kind === 'assessment' ? 'اختبار' : 'تدريب'))}</td><td><span class="dash-who" data-role="${role}">${who}</span></td><td dir="ltr">${scoreOf(x) == null ? '—' : scoreOf(x) + '%'}</td></tr>`).join('')}</tbody></table></details>` : '';
+        const history = sessions.length ? `<details class="dash-history"${sessions.length <= 8 ? ' open' : ''}><summary>كل الجلسات <small>(${sessions.length})</small></summary><table><thead><tr><th>التاريخ</th><th>النشاط</th><th>من</th><th>النتيجة</th></tr></thead><tbody>${sessions.map(x => `<tr><td>${date(x.date)}</td><td>${esc(app.sources[x.source] || (x.kind === 'assessment' ? 'اختبار' : 'تدريب'))}</td><td><span class="dash-who" data-role="${whoDid(x, account)}">${ROLES[whoDid(x, account)] || 'المعالج'}</span></td><td dir="ltr">${scoreOf(x) == null ? '—' : scoreOf(x) + '%'}</td></tr>`).join('')}</tbody></table></details>` : '';
         return `<section class="dash-app dash-full" style="--app:${app.color}"><header><h3 class="dash-app-title">${badge(app, 'l')}<span>تقرير ${esc(app.name)}</span></h3><span class="dash-source" data-from="${account.from ? role : 'here'}">${esc(sourceLabel(account.from))}</span>${account.level ? `<span class="dash-level" data-level="${account.level}">${LEVELS[account.level] || account.level}</span>` : ''}
             <button type="button" class="dash-pdf" data-app-pdf="${esc(account.ref)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6m-3-3 3 3 3-3"/></svg>PDF</button><a href="${app.url}" class="dash-open">فتح التطبيق</a></header>
             <div class="dash-stats"><div><strong>${t.sessions}</strong><span>جلسات</span></div><div><strong>${t.tests}</strong><span>اختبارات</span></div><div><strong>${t.last ? date(t.last) : '—'}</strong><span>آخر جلسة</span></div></div>
@@ -613,7 +617,7 @@
         const missing = child.cloud ? (child.cloud.apps || []).filter(id => !byApp.has(id)) : [];
         if (!byApp.size && !missing.length && !(child.cloud && cloud.user)) return '';
         const rows = [...byApp.values()].map(list => {
-            const app = list[0].app, sessions = list.flatMap(a => a.sessions.map(s => ({ ...s, role: a.from?.role || 'therapist' })));
+            const app = list[0].app, sessions = list.flatMap(a => a.sessions.map(s => ({ ...s, role: whoDid(s, a) })));
             const tests = sessions.filter(s => s.kind === 'assessment').sort((x, y) => Date.parse(x.date) - Date.parse(y.date));
             const parts = tests.flatMap(s => Object.values(s.skills)), total = sum(parts, 'total'), pct = total ? Math.round(sum(parts, 'correct') / total * 100) : null;
             const by = role => sessions.filter(s => s.role === role).length, th = by('therapist') + by('other'), pa = by('parents');
