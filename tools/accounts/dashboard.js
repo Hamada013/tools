@@ -506,6 +506,13 @@
             // Left-to-right marks keep a link (and the number and date) whole inside Arabic text, e.g. the last «/» in place.
             : [`دخول ${child.name} إلى تطبيقات العيادة`, '', 'اسم الطفل:', child.name, '', 'رقم الطفل:', LTR + number + LTR, '', 'صالح حتى:', LTR + until + LTR, '', 'افتح كل تطبيق، ثم اكتب الاسم والرقم:', '', ...links.flatMap(([name, url]) => [name, LTR + url + LTR, ''])].join('\n').trim();
     }
+    // The parents' personal link (2026-11-30): it opens «تطبيقاتي» showing only this child's apps, and the first app they
+    // open signs in by itself with the name and number. The name and number stay valid on their own as before.
+    const APPS_PAGE = 'https://hamada013.github.io/apps/';
+    const personalLink = (child, apps) => `${APPS_PAGE}#c=${String(child.code || '').replace(/\D/g, '')}&n=${encodeURIComponent(child.name)}&a=${apps.map(app => app.id).join(',')}`;
+    let qrLibrary;
+    const loadQR = () => qrLibrary ||= new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = 'vendor/qrcode.js'; script.onload = () => resolve(window.qrcode); script.onerror = reject; document.head.append(script); });
+    async function qrSvg(text) { const qrcode = await loadQR(), qr = qrcode(0, 'M'); qr.addData(unescape(encodeURIComponent(text))); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
     async function shareDialog(child) {
         if (!joinBox) { joinBox = document.createElement('dialog'); joinBox.className = 'dash-print-dialog dash-join'; joinBox.dir = 'rtl'; document.body.append(joinBox); }
         const apps = (child.apps || []).map(id => APPS.find(app => app.id === id)).filter(Boolean);
@@ -517,16 +524,20 @@
         try {
             await window.SpeechCloud.ticket(child);
             let lang = 'ar';
+            const link = personalLink(child, apps), qr = await qrSvg(link).catch(() => '');
             const draw = () => {
-                const text = parentMessage(child, apps, lang);
+                const text = (lang === 'en' ? `Open ${child.name}'s apps (one tap, no typing):\n${link}\n\n` : `افتح تطبيقات ${child.name} بضغطة واحدة دون كتابة:\n${LTR}${link}${LTR}\n\nأو استخدم الاسم والرقم:\n\n`) + parentMessage(child, apps, lang);
                 joinBox.innerHTML = `<h2>مشاركة مع الأهل · ${esc(child.name)}</h2>
                     <div class="dash-lang" role="group" aria-label="لغة الرسالة"><button type="button" data-lang="ar" aria-pressed="${lang === 'ar'}">العربية</button><button type="button" data-lang="en" aria-pressed="${lang === 'en'}" lang="en">English</button></div>
-                    <pre class="dash-join-message" dir="${lang === 'en' ? 'ltr' : 'rtl'}" lang="${lang}">${esc(text)}</pre>
+                    <div class="dash-share-link">${qr ? `<div class="dash-qr" role="img" aria-label="رمز QR للرابط">${qr}</div>` : ''}<div><p>${lang === 'en' ? 'Personal link: opens only this child’s apps, no typing.' : 'الرابط الشخصي: يفتح تطبيقات الطفل فقط، دون كتابة. أو امسح الرمز بكاميرا الهاتف.'}</p><code dir="ltr">${esc(link)}</code>
+                        <div class="dash-share-actions"><a class="dash-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${lang === 'en' ? 'WhatsApp' : 'واتساب'}</a><button type="button" data-copy-link>${lang === 'en' ? 'Copy link' : 'نسخ الرابط'}</button></div></div></div>
+                    <details class="dash-share-text"><summary>${lang === 'en' ? 'Full message' : 'الرسالة كاملة'}</summary><pre class="dash-join-message" dir="${lang === 'en' ? 'ltr' : 'rtl'}" lang="${lang}">${esc(text)}</pre></details>
                     <footer>${navigator.share ? `<button type="button" data-share>${lang === 'en' ? 'Share' : 'مشاركة'}</button>` : ''}<button type="button" data-copy>${lang === 'en' ? 'Copy' : 'نسخ النص'}</button><button type="button" data-done>${lang === 'en' ? 'Done' : 'تم'}</button></footer>`;
                 joinBox.querySelectorAll('[data-lang]').forEach(button => { button.onclick = () => { lang = button.dataset.lang; draw(); }; });
                 joinBox.querySelector('[data-share]')?.addEventListener('click', () => navigator.share({ text }).catch(() => {}));
                 joinBox.querySelector('[data-copy]').onclick = async event => { try { await navigator.clipboard.writeText(text); event.target.textContent = lang === 'en' ? 'Copied' : 'نُسخ'; } catch {} };
                 joinBox.querySelector('[data-done]').onclick = () => joinBox.close();
+                joinBox.querySelector('[data-copy-link]').onclick = async event => { try { await navigator.clipboard.writeText(link); event.target.textContent = lang === 'en' ? 'Copied' : 'نُسخ'; } catch {} };
             };
             draw();
         } catch (error) {

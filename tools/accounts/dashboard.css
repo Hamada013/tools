@@ -270,3 +270,13 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 @media(max-width:620px){.dash-row{grid-template-columns:minmax(0,1fr)}.dash-ticker{grid-row:auto}.dash-flag{grid-row:auto;justify-self:start}}
 @media (prefers-reduced-motion:reduce){.dash-tick{transition:none}}
 .dash-use-bar .home,.dash-use-key .home{background:var(--clay)}.dash-use-bar .clinic,.dash-use-key .clinic{background:var(--sage)}
+/* Share with parents: personal link + QR (2026-11-30) */
+.dash-share-link{display:flex;gap:14px;align-items:center;margin:12px 0;padding:12px;border-radius:16px;background:#f6f7f9}
+.dash-qr{flex:none;width:132px;height:132px;padding:6px;border-radius:12px;background:#fff;box-shadow:var(--lift)}.dash-qr svg{width:100%;height:100%;display:block}
+.dash-share-link p{margin:0 0 6px;font-size:13px;color:var(--muted)}
+.dash-share-link code{display:block;font-size:11px;padding:6px 8px;border-radius:8px;background:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.dash-share-actions{display:flex;gap:8px;margin-top:8px}
+.dash-wa,.dash-share-actions button{display:inline-grid;place-items:center;min-height:44px;padding:0 14px;border:0;border-radius:12px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.dash-wa{background:#16a34a;color:#fff}.dash-share-actions button{background:#fff;box-shadow:var(--lift)}
+.dash-share-text summary{cursor:pointer;font-weight:700;color:var(--muted);min-height:40px;display:flex;align-items:center}
+@media(max-width:480px){.dash-share-link{flex-direction:column;align-items:stretch}.dash-qr{margin:0 auto}}
