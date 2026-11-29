@@ -357,6 +357,32 @@
         return { idle, avg, flags, active: idle != null && idle < 7, expiring: flags.some(f => f.rank === 0 || f.rank === 2), inactive: flags.some(f => f.rank === 1) };
     }
     const FILTERS = { attention: ['يحتاج انتباهك', c => c.status.flags.length], active: ['نشط هذا الأسبوع', c => c.status.active], inactive: ['لم يتدرّب منذ 7 أيام', c => c.status.inactive], expiring: ['ينتهي حسابه', c => c.status.expiring], all: ['الكل', () => true] };
+    // Per-app numbers for the list: each app's average on tests, and its sessions.
+    function appStats(child) {
+        const byApp = new Map(); for (const a of child.accounts) { const list = byApp.get(a.app.id) || []; list.push(a); byApp.set(a.app.id, list); }
+        return [...byApp.values()].map(list => {
+            const tests = list.flatMap(a => a.sessions.filter(x => x.kind === 'assessment')), parts = tests.flatMap(x => Object.values(x.skills)), total = sum(parts, 'total');
+            return { app: list[0].app, sessions: list.reduce((n, a) => n + a.sessions.length, 0), pct: total ? Math.round(sum(parts, 'correct') / total * 100) : null };
+        });
+    }
+    // Rows with several apps show one app at a time and move to the next every 3 seconds (paused on hover or focus,
+    // and still when the device asks for reduced motion).
+    let tickerTimer = null;
+    function startTickers() {
+        // One timer for the page: the list re-renders often, so restarting it here would keep it from ever firing.
+        if (tickerTimer || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        tickerTimer = setInterval(() => {
+            if (!document.getElementById('dash-children')?.isConnected || $('#dash-list').hidden) return;
+            document.querySelectorAll('.dash-ticker:not([data-count="0"]):not([data-count="1"])').forEach(ticker => {
+                if (ticker.closest('.dash-row:hover, .dash-row:focus-visible')) return;
+                const ticks = [...ticker.querySelectorAll('.dash-tick')], on = ticks.findIndex(t => !t.hasAttribute('data-off'));
+                const next = (on + 1) % ticks.length;
+                ticks[on].setAttribute('data-off', ''); ticks[on].dataset.leaving = '';
+                setTimeout(() => delete ticks[on].dataset.leaving, 400);
+                ticks[next].removeAttribute('data-off');
+            });
+        }, 3000);
+    }
     function renderList() {
         const raw = $('#dash-search').value.trim(), query = normalizeName(raw), digits = raw.replace(/\D/g, '');
         const all = children().map(child => ({ ...child, status: statusOf(child) }));
@@ -375,14 +401,14 @@
         $('#dash-children').replaceChildren(...list.map((child, index) => {
             const button = document.createElement('button'); button.type = 'button'; button.className = 'dash-row'; button.setAttribute('role', 'listitem');
             button.style.animationDelay = `${Math.min(index, 12) * 30}ms`;
-            const flag = child.status.flags[0], apps = [...new Map(child.accounts.map(a => [a.app.id, a.app])).values()];
+            const flag = child.status.flags[0], apps = appStats(child);
             button.innerHTML = `<span class="dash-row-name"><b>${esc(child.name)}</b><small>${child.cloud?.code ? `<bdi dir="ltr">${esc(window.SpeechCloud.formatCode(child.cloud.code))}</bdi> · ` : ''}${child.last ? 'آخر جلسة ' + date(child.last) : 'لا جلسات بعد'}</small></span>
-                <span class="dash-row-apps">${apps.map(app => badge(app, 's')).join('')}${child.assessments.length ? `<i class="dash-row-assess">تقييم ${child.assessments.length}</i>` : ''}</span>
                 ${flag ? `<span class="dash-flag" data-tone="${flag.tone}">${esc(flag.text)}</span>` : '<span></span>'}
-                <span class="dash-row-pct">${child.status.avg == null ? '—' : child.status.avg + '<small>%</small>'}</span>`;
+                <span class="dash-ticker" data-count="${apps.length}" aria-label="${esc(apps.map(x => `${x.app.name} ${x.pct == null ? 'لا اختبارات' : x.pct + '%'}`).join('، '))}">${apps.map((x, i) => `<span class="dash-tick" style="--app:${x.app.color}"${i ? ' data-off' : ''} aria-hidden="true">${badge(x.app, 's')}<span class="dash-tick-text"><b>${esc(x.app.name)}</b><small>${x.sessions} جلسة${apps.length > 1 ? ` · ${i + 1}/${apps.length}` : ''}</small></span><span class="dash-tick-bar"><i style="width:${x.pct ?? 0}%"></i><em></em></span><strong>${x.pct == null ? '—' : x.pct + '<small>%</small>'}</strong></span>`).join('') || `<span class="dash-tick"><span class="dash-tick-text"><small>${child.assessments.length ? 'تقييم فقط' : 'لا تطبيقات بعد'}</small></span></span>`}</span>`;
             button.onclick = () => { current = child.key; view = 'all'; route(); window.scrollTo(0, 0); };
             return button;
         }));
+        startTickers();
         $('#dash-empty').hidden = !!list.length;
         const devBox = $('#dash-devices'); devBox.hidden = !cloud.user;
         if (cloud.user) {
