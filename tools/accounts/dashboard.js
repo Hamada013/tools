@@ -31,6 +31,15 @@
         if (back && from) back.href = from;
     })();
     const LEVELS = { easy: 'سهل', moderate: 'متوسط', advanced: 'متقدم' };
+    // كلمة's road map: one dot per training day (green done, gold review, red repeat), the last 20.
+    function vocRoad(map) {
+        const days = (map?.list || []).filter(day => day.done).slice(-20);
+        if (!days.length) return '';
+        const name = day => day.type === 'review' ? 'مراجعة' : day.type === 'repeat' ? `اليوم ${day.n} · نعيد` : `اليوم ${day.n}`;
+        const reviews = days.filter(day => day.type === 'review'), missed = reviews.reduce((sum, day) => sum + (day.wrong?.length || 0), 0);
+        return `<div class="dash-road"><h4 class="dash-sub">خريطة الطريق <small>${days.filter(day => day.type !== 'review').length} يوم تدريب · ${reviews.length} مراجعة${missed ? ` · ${missed} كلمة رجعت` : ''}</small></h4>
+            <ol>${days.map(day => `<li data-type="${day.type}" title="${name(day)} · ${String(day.done).slice(0, 10)}"><span>${day.type === 'review' ? 'م' : day.n}</span></li>`).join('')}</ol></div>`;
+    }
     const sum = (list, field) => list.reduce((total, item) => total + (Number(item[field]) || 0), 0);
     // Skill totals for one session from records that carry their own domain (or the session's).
     const skillsOf = (records, fallbackDomain) => {
@@ -44,8 +53,10 @@
     const APPS = [
         { id: 'voc', logo: '../../vocabulary-builder/icons/icon-192.png', name: 'كلمة', color: '#0284c7', key: 'vocabulary-builder-v1', url: '../../vocabulary-builder/', goals: '../../vocabulary-builder/assets/intervention-goals.js',
             skills: { receptive: 'الفهم', expressive: 'التعبير' },
-            sources: { workplace: 'مساحة العمل', test: 'استمع واختر', rapid: 'البطاقات السريعة', matching: 'المطابقة', memory: 'الذاكرة', where: 'وين؟' },
-            read: child => ({ level: child.level, plan: child.intervention || null,
+            sources: { workplace: 'مساحة العمل', test: 'اختبار الفهم', rapid: 'اختبار التسمية', matching: 'المطابقة', memory: 'الذاكرة', where: 'وين؟' },
+            // 2026-12-01: the app's road map (training days, review every 4 days, missed words come back).
+            table: account => vocRoad(account.roadmap),
+            read: child => ({ level: child.level, plan: child.intervention || null, roadmap: child.roadmap || null,
                 sessions: (child.sessions || []).filter(s => !s.partial).map(s => ({ date: s.date || s.started, kind: s.kind, source: s.source, skills: skillsOf(s.records, s.domain), raw: s })) }) },
         { id: 'senb', logo: '../../sentences-builder/assets/icons/icon-192.png', name: 'جملة', color: '#7c3aed', key: 'sentences-builder-v1', url: '../../sentences-builder/', goals: '../../sentences-builder/assets/intervention-goals.js',
             skills: { receptive: 'فهم الجمل', expressive: 'التعبير بالجمل' },

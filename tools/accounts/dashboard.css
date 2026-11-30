@@ -288,3 +288,8 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-delete svg{width:18px;height:18px}.dash-delete:hover{background:#fbd5d5}
 .dash-delete-list{margin:0 0 12px;padding-inline-start:20px;line-height:1.9}
 .dash-danger-fill{background:#dc2626!important;color:#fff!important}.dash-danger-fill:disabled{opacity:.5}
+/* كلمة's road map strip (2026-12-01). */
+.dash-road ol{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 0;padding:0;list-style:none}
+.dash-road li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#16a34a;color:#fff;font-weight:800;font-size:14px}
+.dash-road li[data-type=review]{background:#eab308}.dash-road li[data-type=repeat]{background:#ef4444}
+.dash-road small{font-weight:600;color:#64748b}
