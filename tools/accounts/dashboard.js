@@ -35,9 +35,9 @@
     function vocRoad(map) {
         const days = (map?.list || []).filter(day => day.done).slice(-20);
         if (!days.length) return '';
-        const name = day => day.type === 'review' ? 'مراجعة' : day.type === 'repeat' ? `اليوم ${day.n} · نعيد` : `اليوم ${day.n}`;
+        const name = day => day.type === 'review' ? 'مراجعة' : day.type === 'repeat' ? `اليوم ${day.n} · نعيد` : `اليوم ${day.n}`; // كلمة and جملة
         const reviews = days.filter(day => day.type === 'review'), missed = reviews.reduce((sum, day) => sum + (day.wrong?.length || 0), 0);
-        return `<div class="dash-road"><h4 class="dash-sub">خريطة الطريق <small>${days.filter(day => day.type !== 'review').length} يوم تدريب · ${reviews.length} مراجعة${missed ? ` · ${missed} كلمة رجعت` : ''}</small></h4>
+        return `<div class="dash-road"><h4 class="dash-sub">خريطة الطريق <small>${days.filter(day => day.type !== 'review').length} يوم تدريب · ${reviews.length} مراجعة${missed ? ` · ${missed} رجعت للطريق` : ''}</small></h4>
             <ol>${days.map(day => `<li data-type="${day.type}" title="${name(day)} · ${String(day.done).slice(0, 10)}"><span>${day.type === 'review' ? 'م' : day.n}</span></li>`).join('')}</ol></div>`;
     }
     const sum = (list, field) => list.reduce((total, item) => total + (Number(item[field]) || 0), 0);
@@ -61,7 +61,9 @@
         { id: 'senb', logo: '../../sentences-builder/assets/icons/icon-192.png', name: 'جملة', color: '#7c3aed', key: 'sentences-builder-v1', url: '../../sentences-builder/', goals: '../../sentences-builder/assets/intervention-goals.js',
             skills: { receptive: 'فهم الجمل', expressive: 'التعبير بالجمل' },
             sources: { workplace: 'لوحة الجمل', comprehension: 'اختبار الفهم', expressive: 'اختبار التعبير', game: 'البطاقة الناقصة', repetition: 'التكرار' },
-            read: child => ({ level: child.level || child.senb?.level, plan: child.senb?.intervention || null,
+            // 2026-12-01: جملة's road map too (same strip as كلمة).
+            table: account => vocRoad(account.roadmap),
+            read: child => ({ level: child.level || child.senb?.level, plan: child.senb?.intervention || null, roadmap: child.senb?.roadmap || null,
                 sessions: (child.senb?.sessions || []).filter(s => !s.partial).map(s => ({ date: s.date || s.startedAt, kind: s.kind, source: s.source || s.mode || s.activity, skills: skillsOf(s.records), raw: s })) }) },
         { id: 'taffaha', logo: '../../syllables-builder/assets/icons/icon-192.png', name: 'مقطع', color: '#059669', key: 'syllables-builder-v1', url: '../../syllables-builder/', goals: '../../syllables-builder/assets/intervention-goals.js',
             skills: { picture: 'المقاطع والصورة', count: 'الصورة وعدد المقاطع' },
