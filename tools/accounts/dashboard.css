@@ -293,3 +293,13 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-road li{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#16a34a;color:#fff;font-weight:800;font-size:14px}
 .dash-road li[data-type=review]{background:#eab308}.dash-road li[data-type=repeat]{background:#ef4444}
 .dash-road small{font-weight:600;color:#64748b}
+/* 2026-12-01: nothing spills out of the pop-up windows: the text beside the QR code may shrink, the link stays inside,
+   long titles wrap inside the window, and the message box keeps its long link inside. */
+.dash-print-dialog{box-sizing:border-box;overflow-x:hidden}
+.dash-print-dialog h2{font-size:clamp(18px,4.6vw,22px);line-height:1.45;overflow-wrap:anywhere;text-wrap:balance}
+.dash-print-dialog p,.dash-print-dialog label{overflow-wrap:anywhere}
+.dash-share-link > div:not(.dash-qr){flex:1;min-width:0}
+.dash-share-link code{max-width:100%;box-sizing:border-box}
+.dash-share-actions{flex-wrap:wrap}
+.dash-join-message{overflow-wrap:anywhere;word-break:break-word}
+.dash-print-dialog footer{flex-wrap:wrap}
