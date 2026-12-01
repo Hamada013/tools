@@ -31,6 +31,14 @@
         if (back && from) back.href = from;
     })();
     const LEVELS = { easy: 'سهل', moderate: 'متوسط', advanced: 'متقدم' };
+    // قبل الكلمة and كلام وطلاقة: their 16 sessions (green done, purple assessment) and the therapist's checks before 6, 10, 14.
+    function sessionStrip(program, kind) {
+        if (!program) return ''; const s = program.sessions || {}, c = program.checks || {};
+        const done = Object.values(s).filter(x => x?.date).length; if (!done && !Object.keys(c).length) return '';
+        const checkText = n => kind === 'ff' ? (c[n]?.value != null ? `تقييم ${c[n].value}` : '') : (c[n] ? 'فحص' : '');
+        return `<div class="dash-road"><h4 class="dash-sub">الجلسات <small>${done} من 16${Object.keys(c).length ? ` · ${Object.keys(c).length} فحص` : ''}</small></h4><ol>${Array.from({ length: 16 }, (_, i) => { const n = i + 1, type = s[n]?.date ? (n === 1 || n === 16 ? 'review' : 'learn') : 'todo';
+            return `<li data-type="${type}" title="الجلسة ${n}${s[n]?.date ? ' · ' + String(s[n].date).slice(0, 10) : ''}${checkText(n) ? ' · ' + checkText(n) : ''}"><span>${n}</span></li>`; }).join('')}</ol></div>`;
+    }
     // كلمة's road map: one dot per training day (green done, gold review, red repeat), the last 20.
     function vocRoad(map) {
         const days = (map?.list || []).filter(day => day.done).slice(-20);
@@ -85,15 +93,19 @@
         { id: 'arabicsounds', logo: '../../arabic-sounds/icons/icon-192.png', name: 'أصواتي العربية', color: '#d97706', key: 'arabicsounds-children-v1', url: '../../arabic-sounds/', goals: '../../arabic-sounds/assets/intervention-goals.js',
             skills: { pair: 'تمييز أصوات الكلام', 'ling-detection': 'اكتشاف أصوات لينغ', 'ling-identification': 'التعرف على أصوات لينغ', matching: 'المطابقة', memory: 'الذاكرة' },
             sources: { pair: 'تمييز أصوات الكلام', 'ling-detection': 'اكتشاف أصوات لينغ', 'ling-identification': 'التعرف على أصوات لينغ', matching: 'المطابقة', memory: 'الذاكرة' },
+            table: account => vocRoad(account.roadmap),
             read: child => soundRead(child, 'arabicsounds') },
         { id: 'auditory-rehabilitation', logo: '../../non-speech-sounds-rehab/icons/icon-192.png', name: 'أصوات من حولي', color: '#0891b2', key: 'auditory-rehabilitation-children-v1', url: '../../non-speech-sounds-rehab/', goals: '../../non-speech-sounds-rehab/assets/intervention-goals.js',
             skills: { detection: 'اكتشاف الصوت', discrimination: 'التمييز السمعي', identification: 'التعرف على الصوت', duration: 'طويل وقصير', memory: 'الذاكرة' },
             sources: { detection: 'اكتشاف الصوت', discrimination: 'التمييز السمعي', identification: 'التعرف على الصوت', duration: 'طويل وقصير', memory: 'الذاكرة' },
+            table: account => vocRoad(account.roadmap),
             read: child => soundRead(child, 'auditory-rehabilitation') },
         { id: 'follow', logo: '../../follow-direction/assets/icon-192.png', name: 'اتبع التعليمات', color: '#16a34a', key: 'follow-direction-children-v1', url: '../../follow-direction/', goals: ['../../follow-direction/assets/bank.js', '../../follow-direction/assets/intervention-goals.js'],
             skills: { one: 'حركة واحدة', objects: 'أشياء مألوفة', attributes: 'لون وحجم', quantity: 'واحد واثنان وثلاثة', function: 'استخدام الأشياء', space: 'المكان', two: 'حركتان بالترتيب', order: 'أشياء بالترتيب', play: 'خطوتان في اللعب', condition: 'إذا…', three: 'ثلاث خطوات' },
             sources: { practice: 'التدريب', screen: 'الفرز' },
             // Answers count when done without help; the plan is the therapist's intervention plan (goal bank in the app).
+            // 2026-12-01: its road (days reached, «نعيد» days added after reviews).
+            table: account => { const p = account.child?.program; if (!p?.done) return ''; const days = new Set(Object.keys(p.done).map(k => Number(k.split(':')[0]))); if (!days.size) return ''; return `<div class="dash-road"><h4 class="dash-sub">الطريق <small>${days.size} يوم${p.extra?.length ? ` · ${p.extra.length} يوم «نعيد»` : ''}${p.rounds?.length ? ` · الجولة ${p.rounds.length + 1}` : ''}</small></h4><ol>${[...days].sort((a, b) => a - b).map(d => `<li data-type="learn"><span>${d + 1}</span></li>`).join('')}</ol></div>`; },
             read: child => {
                 const skillOf = item => String(item || '').replace(/[-_]?\d+$/, '');
                 const sessions = (child.sessions || []).filter(s => s.ended).map(s => {
@@ -137,7 +149,8 @@
             // Prelinguistic skills: 16 sessions; sessions 1 and 16 are probe assessments (✓ 2, ◐ 1, ✗ 0).
             skills: { A: 'الانتباه', B: 'اتباع الإشارة', C: 'المشاركة', D: 'التقليد', E: 'تبادل الأدوار', F: 'الإشارات', G: 'الأصوات' },
             sources: { session: 'جلسة', assessment: 'تقييم' },
-            read: child => ({ level: null, plan: child.bw?.intervention || null,
+            table: account => sessionStrip(account.program, 'bw'),
+            read: child => ({ level: null, plan: child.bw?.intervention || null, program: { sessions: child.bw?.sessions || {}, checks: child.bw?.checks || {} },
                 sessions: Object.values(child.bw?.sessions || {}).filter(s => s.date && !s.skipped).map(s => {
                     const skills = {};
                     if (s.probes) for (const [id, v] of Object.entries(s.probes)) { const k = skills[id[0]] ||= { correct: 0, total: 0 }; k.correct += v; k.total += 2; }
@@ -148,7 +161,8 @@
             // Young children's mode: 16 sessions of smooth-speech games (✓ 2, ◐ 1, ✗ 0) and the parents' daily 0–9 rating.
             skills: { B: 'التنفس', T: 'كلام السلحفاة', O: 'البداية السهلة', P: 'كلام سلس بالصور' },
             sources: { session: 'جلسة', assessment: 'تقييم' },
-            read: child => ({ level: null, plan: child.ff?.intervention || null,
+            table: account => sessionStrip(account.program, 'ff'),
+            read: child => ({ level: null, plan: child.ff?.intervention || null, program: { sessions: child.ff?.sessions || {}, checks: child.ff?.checks || {} },
                 sessions: Object.values(child.ff?.sessions || {}).filter(s => s.date && !s.skipped).map(s => {
                     const skills = {};
                     for (const b of s.blocks || []) { const k = skills[b.skill] ||= { correct: 0, total: 0 }; for (const v of b.trials || []) { k.correct += v; k.total += 2; } }
@@ -171,7 +185,7 @@
     // The two sound apps keep sessions per app (child.soundApps[app]); only tests have right/wrong answers.
     function soundRead(child, app) {
         const own = child.soundApps?.[app] || {};
-        return { level: child.level, plan: own.intervention || null,
+        return { level: child.level, plan: own.intervention || null, roadmap: own.details?.road || null,
             sessions: (own.sessions || []).filter(s => !s.partial).map(s => ({ date: s.date, kind: s.kind, source: s.skill,
                 skills: s.kind === 'assessment' ? { [s.skill]: { correct: s.records.filter(r => r.correct).length, total: s.records.length } } : {}, raw: s })) };
     }
@@ -427,9 +441,11 @@
         }));
         startTickers();
         $('#dash-empty').hidden = !!list.length;
+        // 2026-12-01: when each device last sent progress (from the records it uploaded); 3+ days shows in amber.
+        const lastSync = id => { let last = ''; for (const list of cloud.records.values()) for (const r of list || []) if (r.device === id && String(r.updated || '') > last) last = r.updated; return last; };
         const devBox = $('#dash-devices'); devBox.hidden = !cloud.user;
         if (cloud.user) {
-            devBox.innerHTML = `<summary>الأجهزة المرتبطة بالعيادة (${cloud.devices.length})</summary><ul>${cloud.devices.map(d => `<li><span><b>${esc(d.label || 'جهاز')}</b><small>${esc(ROLES[d.role] || '')} · ${d.all ? 'كل الأطفال' : `${(d.children || []).length} طفل`} · ${date(d.joined)}</small></span><button type="button" class="dash-icon" data-remove-device="${esc(d.id)}" aria-label="فصل ${esc(d.label || 'الجهاز')}" title="فصل الجهاز">${TRASH}</button></li>`).join('')}</ul>`;
+            devBox.innerHTML = `<summary>الأجهزة المرتبطة بالعيادة (${cloud.devices.length})</summary><ul>${cloud.devices.map(d => `<li><span><b>${esc(d.label || 'جهاز')}</b><small>${esc(ROLES[d.role] || '')} · ${d.all ? 'كل الأطفال' : `${(d.children || []).length} طفل`} · ${date(d.joined)}</small>${(() => { const last = lastSync(d.id); if (!last) return '<small class="dash-sync-old">لم يُزامن بعد</small>'; const days = Math.floor((Date.now() - Date.parse(last)) / 864e5); return `<small class="${days >= 3 ? 'dash-sync-old' : 'dash-sync-ok'}">آخر مزامنة: ${date(last)}${days >= 3 ? ` · منذ ${days} أيام` : ''}</small>`; })()}</span><button type="button" class="dash-icon" data-remove-device="${esc(d.id)}" aria-label="فصل ${esc(d.label || 'الجهاز')}" title="فصل الجهاز">${TRASH}</button></li>`).join('')}</ul>`;
             devBox.querySelectorAll('[data-remove-device]').forEach(button => twoTaps(button, async () => { await window.SpeechCloud.removeDevice(button.dataset.removeDevice); await refreshCloud(); }, 'اضغط مرة أخرى لفصل الجهاز'));
         }
         $('#dash-empty').textContent = !all.length ? 'لا يوجد أطفال بعد. اضغط + لإضافة طفل.' : raw ? 'لا يوجد اسم أو رقم مطابق.' : 'لا أحد في هذه القائمة الآن.';

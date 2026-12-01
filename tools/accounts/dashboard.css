@@ -303,3 +303,6 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-share-actions{flex-wrap:wrap}
 .dash-join-message{overflow-wrap:anywhere;word-break:break-word}
 .dash-print-dialog footer{flex-wrap:wrap}
+.dash-road li[data-type=todo]{background:#e2e8f0;color:#64748b}
+.dash-sync-ok{display:block;color:#15803d;font-weight:700}
+.dash-sync-old{display:block;color:#b45309;font-weight:800}
