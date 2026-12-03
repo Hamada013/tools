@@ -306,3 +306,10 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-road li[data-type=todo]{background:#e2e8f0;color:#64748b}
 .dash-sync-ok{display:block;color:#15803d;font-weight:700}
 .dash-sync-old{display:block;color:#b45309;font-weight:800}
+/* Boy or girl by picture (2026-12-03) */
+.dash-gender{display:flex;gap:10px}
+.dash-gender button{display:grid;justify-items:center;gap:2px;min-width:84px;min-height:76px;padding:8px;border:2px solid #dbe7ee;border-radius:18px;background:#fff;color:#22445a;font:inherit;font-weight:700;cursor:pointer}
+.dash-gender button[aria-pressed=true]{border-color:#0284c7;background:#e0f2fe;box-shadow:0 0 0 3px #0284c726}
+.dash-gender button:focus-visible{outline:3px solid #0284c7;outline-offset:2px}
+.dash-gender-face{width:48px;height:48px;stroke:none}
+.dash-add-form .dash-gender{justify-content:center;margin:12px 0}.dash-add-form .dash-gender-face{width:72px;height:72px}

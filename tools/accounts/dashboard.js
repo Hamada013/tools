@@ -116,7 +116,7 @@
                 return { level: null, plan: child.intervention || null, sessions };
             } },
         { id: 'aural', logo: '../../aural-rehabilitation-/icons/icon-192.png', name: 'التأهيل السمعي', color: '#0369a1', key: 'aural-rehabilitation-children-v1', url: '../../aural-rehabilitation-/', goals: ['../../aural-rehabilitation-/assets/lessons.js', '../../aural-rehabilitation-/assets/intervention-goals.js'],
-            skills: { 'my-house': 'بيتي', 'my-kitchen': 'مطبخي', transport: 'مواصلات', buses: 'الباصات' },
+            skills: { 'b-routines': 'روتين اليوم', 'b-mess': 'الفوضى', 'b-move': 'يلّا نتحرّك', 'my-house': 'بيتي', 'my-kitchen': 'مطبخي', transport: 'مواصلات', buses: 'الباصات', animals: 'الحيوانات', pets: 'قطط وكلاب', body: 'جسمي' },
             sources: { station: 'محطة' },
             // Each station play is one entry in child.aural.log ({t, l: lesson, v: level, s: station, pct}).
             read: child => {
@@ -127,7 +127,7 @@
                     session.raw.records.push(play); days.set(day, session);
                 }
                 const played = [...new Set(log.map(play => `${play.l}.${play.v}`))];
-                return { level: null, plan: played.length ? { goals: played.map(key => ({ prefix: key })) } : null, sessions: [...days.values()] };
+                return { level: null, plan: child.intervention || (played.length ? { goals: played.map(key => ({ prefix: key })) } : null), sessions: [...days.values()] };
             } },
         { id: 'articulation', logo: '../../speech-sound-arctic-/icons/icon-192.png', name: 'تدريب النطق', color: '#e11d48', key: 'articulation-children-v1', url: '../../speech-sound-arctic-/',
             // The goal file reads the plan engine's patterns, so the engine runs first.
@@ -494,7 +494,7 @@
     const assessmentSection = a => `<section class="dash-app dash-assessment" style="--app:#475569"><header><h3>${esc(a.title)}</h3><span class="dash-source" data-from="${a.from.role}">${esc(sourceLabel(a.from))}</span><span class="dash-level">${a.date ? date(a.date) : date(a.from.exported)}</span>${a.ref.startsWith('cloud:') ? `<button type="button" class="dash-icon dash-danger" data-remove-assessment="${esc(a.ref)}" aria-label="حذف هذا التقييم من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button>` : ''}</header>
         ${a.sections.filter(section => section.items.length).map(section => `<details><summary>${esc(section.title)} <small>(${section.items.length})</small></summary><dl>${section.items.map(item => `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value).replace(/\n/g, '<br>')}</dd></div>`).join('')}</dl></details>`).join('')}</section>`;
     // ---- Board tools for the clinic's database ----
-    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic', 'bw', 'fluency'];
+    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic', 'bw', 'fluency', 'aural'];
     // Two taps for anything that deletes: the first turns the button red for three seconds.
     function twoTaps(button, action, again = 'اضغط مرة أخرى للتأكيد') {
         button.onclick = async () => {
@@ -507,6 +507,7 @@
         if (!child.cloud) return `<div class="dash-cloud-tools"><p>هذا الطفل ليس في قاعدة بيانات العيادة بعد.</p><button type="button" class="dash-pill" data-cloud-create>حفظ في قاعدة البيانات وإعطاؤه رقماً</button></div>`;
         const apps = child.cloud.apps || [];
         return `<div class="dash-cloud-tools"><div class="dash-cloud-apps" role="group" aria-label="التطبيقات التي يظهر فيها الطفل"><span>يظهر في:</span>${APP_IDS.map(id => { const app = APPS.find(item => item.id === id); return `<button type="button" class="dash-pill" style="--app:${app.color}" data-app-toggle="${id}" aria-pressed="${apps.includes(id)}" aria-label="${app.name}">${badge(app)}</button>`; }).join('')}</div>
+            <div class="dash-cloud-apps${genderOf(child.cloud.gender) ? '' : ' dash-need'}"><span>صبي أو بنت:</span>${genderButtons(child.cloud.gender)}</div>
             <div class="dash-cloud-apps${child.cloud.until ? '' : ' dash-need'}" role="group" aria-label="مدة حساب الطفل"><span>مدة الحساب:</span>${[3, 6, 9, 12].map(m => `<button type="button" class="dash-pill" data-months="${m}" aria-pressed="${child.cloud.months === m}">${m} أشهر</button>`).join('')}
                 <small class="dash-until" data-state="${!child.cloud.until ? 'none' : Date.parse(child.cloud.until) < Date.now() ? 'ended' : 'ok'}">${!child.cloud.until ? 'اختر المدة ليفتح الأهل التطبيقات' : Date.parse(child.cloud.until) < Date.now() ? `انتهت في ${date(child.cloud.until)} · مقفل حتى التجديد` : `صالح حتى ${date(child.cloud.until)}`}</small></div>
             <div class="dash-cloud-actions"><button type="button" class="dash-pill" data-share-parents>مشاركة مع الأهل (الاسم والرقم)</button><button type="button" class="dash-icon dash-danger" data-cloud-remove aria-label="حذف ${esc(child.name)} من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button></div></div>`;
@@ -519,6 +520,7 @@
             button.setAttribute('aria-pressed', String(apps.has(button.dataset.appToggle)));
             try { await C.setApps(child.cloud.id, [...apps]); await refreshCloud(); } catch (error) { cloud.error = C.explain(error); route(); }
         }; });
+        host.querySelectorAll('[data-gender]').forEach(button => { button.onclick = async () => { button.disabled = true; try { await C.setGender(child.cloud.id, button.dataset.gender); await refreshCloud(); } catch (error) { cloud.error = C.explain(error); route(); } }; });
         host.querySelectorAll('[data-months]').forEach(button => { button.onclick = async () => { button.disabled = true; try { await C.setUntil(child.cloud, Number(button.dataset.months)); await refreshCloud(); } catch (error) { cloud.error = C.explain(error); route(); } }; });
         const share = host.querySelector('[data-share-parents]'); if (share) share.onclick = () => shareDialog(child.cloud);
         const remove = host.querySelector('[data-cloud-remove]'); if (remove) twoTaps(remove, async () => { await C.removeChild(child.cloud.id); current = null; await refreshCloud(); route(); }, `اضغط مرة أخرى لحذف ${child.name} من قاعدة البيانات`);
@@ -574,6 +576,10 @@
             joinBox.querySelector('[data-done]').onclick = () => joinBox.close();
         }
     }
+    // Boy or girl by picture (2026-12-03): saved with the clinic child; the apps use it to speak to the child.
+    const faceOf = girl => `<svg viewBox="0 0 64 64" class="dash-gender-face" aria-hidden="true">${girl?'<path d="M11 34c0-18 9-26 21-26s21 8 21 26v20H11z" fill="#7a4f35" stroke="#22445a" stroke-width="2.6" stroke-linejoin="round"/>':''}<circle cx="32" cy="36" r="18" fill="#f6d1b4" stroke="#22445a" stroke-width="2.6"/><path d="${girl?'M14 34c2-14 10-17 18-17s16 3 18 17c-8-2-13-5-18-10-5 5-10 8-18 10z':'M14 33c0-14 8-19 18-19s18 5 18 19c-5-1-7-4-8-8-6 3-14 3-20 0-1 4-3 7-8 8z'}" fill="#7a4f35" stroke="#22445a" stroke-width="2.6" stroke-linejoin="round"/><circle cx="25" cy="38" r="2.6" fill="#22445a"/><circle cx="39" cy="38" r="2.6" fill="#22445a"/><path d="M26 45q6 5 12 0" fill="none" stroke="#22445a" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="43" r="3" fill="#f2a7b8"/><circle cx="44" cy="43" r="3" fill="#f2a7b8"/></svg>`;
+    const genderOf = value => /^(f|girl|أنث|انث|بنت)/i.test(value || '') ? 'female' : /^(m|boy|ذكر|صبي|ولد)/i.test(value || '') ? 'male' : '';
+    const genderButtons = value => `<div class="dash-gender" role="group" aria-label="صبي أو بنت">${[['male', 'صبي'], ['female', 'بنت']].map(([id, name]) => `<button type="button" data-gender="${id}" aria-pressed="${genderOf(value) === id}">${faceOf(id === 'female')}<span>${name}</span></button>`).join('')}</div>`;
     // «إضافة طفل» (+ beside the list title): the only place a child is made. It gets a number at once; then choose its
     // apps and account period on its board, and share the parents' message.
     let addBox;
@@ -583,17 +589,20 @@
             addBox.innerHTML = '<h2>إضافة طفل</h2><p>سجّل الدخول بحساب العيادة أولاً (زر السحابة في الأعلى).</p><footer><button type="button" data-done>حسناً</button></footer>';
             addBox.querySelector('[data-done]').onclick = () => addBox.close(); addBox.showModal(); return;
         }
-        addBox.innerHTML = `<h2>إضافة طفل</h2><form class="dash-add-form"><label for="dash-new-name">اسم الطفل</label><input id="dash-new-name" maxlength="60" autocomplete="off" dir="auto" required><p class="dash-print-error" role="alert" hidden></p>
+        addBox.innerHTML = `<h2>إضافة طفل</h2><form class="dash-add-form"><label for="dash-new-name">اسم الطفل</label><input id="dash-new-name" maxlength="60" autocomplete="off" dir="auto" required>${genderButtons()}<p class="dash-print-error" role="alert" hidden></p>
             <footer><button type="submit">إضافة</button><button type="button" data-done>إلغاء</button></footer></form>`;
         const form = addBox.querySelector('form'), input = form.querySelector('input'), error = form.querySelector('[role=alert]');
         addBox.querySelector('[data-done]').onclick = () => addBox.close();
+        let gender = '';
+        form.querySelectorAll('[data-gender]').forEach(button => { button.onclick = () => { gender = button.dataset.gender; form.querySelectorAll('[data-gender]').forEach(other => other.setAttribute('aria-pressed', String(other === button))); error.hidden = true; }; });
         form.onsubmit = async event => {
             event.preventDefault();
             const name = input.value.normalize('NFKC').replace(/\s+/g, ' ').trim();
             if (!name) { error.textContent = 'اكتب اسم الطفل.'; error.hidden = false; input.focus(); return; }
+            if (!gender) { error.textContent = 'اختر صبي أو بنت.'; error.hidden = false; return; }
             form.querySelector('[type=submit]').disabled = true;
             try {
-                const made = await window.SpeechCloud.createChild({ name }); await refreshCloud();
+                const made = await window.SpeechCloud.createChild({ name, gender }); await refreshCloud();
                 const group = children().find(child => child.cloud?.id === made.id); addBox.close();
                 if (group) { current = group.key; view = 'all'; } route(); window.scrollTo(0, 0);
             } catch (e) { error.textContent = window.SpeechCloud.explain(e); error.hidden = false; form.querySelector('[type=submit]').disabled = false; }
