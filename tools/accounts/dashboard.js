@@ -168,7 +168,47 @@
                     for (const b of s.blocks || []) { const k = skills[b.skill] ||= { correct: 0, total: 0 }; for (const v of b.trials || []) { k.correct += v; k.total += 2; } }
                     return { date: s.date, kind: s.test ? 'assessment' : 'session', source: s.test ? 'assessment' : 'session', skills, raw: s };
                 }) }) },
+        { id: 'songs', logo: '../../songs-builder/assets/icons/icon-192.png', name: 'يلا نغني', color: '#c026d3', key: 'songs-children-v1', url: '../../songs-builder/', goals: '../../songs-builder/assets/intervention-goals.js',
+            // Songs with picture cards. Where the song stops for a word, the word counts as right when the child gave it without
+            // a hint, with the card or aloud. Listening without stops is a session, not a test.
+            skills: { tap: 'الكلمة بالبطاقة', said: 'الكلمة بصوته' },
+            sources: { words: 'إكمال الكلمة', sing: 'الأغنية' },
+            lines: [['متابعة الأغنية', '#2f7fd6', s => s.raw.watched ?? null], ['الكلمة بالبطاقة', '#b7791f', s => percentOf(s.skills.tap)], ['الكلمة بصوته', '#c026d3', s => percentOf(s.skills.said)]],
+            table: account => progressChart(account),
+            read: child => ({ level: null, plan: child.intervention || null, sessions: (child.sessions || []).map(s => {
+                const skills = {}, words = s.records || [];
+                for (const r of words) { const k = skills[r.how === 'said' ? 'said' : 'tap'] ||= { correct: 0, total: 0 }; k.total++; if (r.outcome === 'independent') k.correct++; }
+                return { date: s.date, kind: words.length ? 'assessment' : 'practice', source: words.length ? 'words' : 'sing', by: s.by, skills, raw: s };
+            }) }) },
     ];
+    // Progress by date for an app with `lines` (name, colour, one session → 0–100 or null): the last 12 sessions of the
+    // chosen period, one line each, with the dashed 80% line. The PDF draws the same data (progressDrawing).
+    const percentOf = skill => skill?.total ? Math.round(skill.correct / skill.total * 100) : null;
+    const progressOf = account => { const list = account.sessions.filter(inPeriod).slice(-12); return { list, rows: list.length ? (account.app.lines || []).map(([name, color, value]) => ({ name, color, values: list.map(value) })) : [] }; };
+    const latest = row => row.values.filter(v => v != null).at(-1);
+    function progressChart(account) {
+        const { list, rows } = progressOf(account); if (!list.length) return '';
+        const W = 640, H = 260, L = 62, R = 32, T = 16, B = 42, x = i => list.length < 2 ? (L + W - R) / 2 : L + i * (W - L - R) / (list.length - 1), y = v => T + (100 - v) * (H - T - B) / 100, day = s => date(s.date).slice(0, 5), every = Math.ceil(list.length / 6);
+        const grid = [0, 20, 40, 60, 80, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"${v === 80 ? ' data-goal' : ''}/><text x="${L - 8}" y="${y(v)}" dominant-baseline="central" text-anchor="end"${v === 80 ? ' data-goal' : ''}>${v}%</text>`).join('');
+        const days = list.map((s, i) => i % every && i !== list.length - 1 ? '' : `<text x="${x(i)}" y="${H - 10}" text-anchor="middle">${day(s)}</text>`).join('');
+        const lines = rows.map(row => { const points = row.values.map((v, i) => v == null ? null : [x(i).toFixed(1), y(v).toFixed(1)]).filter(Boolean); return `<g style="--line:${row.color}">${points.length > 1 ? `<path d="M${points.map(p => p.join(' ')).join('L')}"/>` : ''}${points.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="5"/>`).join('')}</g>`; }).join('');
+        return `<figure class="dash-progress"><h4 class="dash-sub">التقدم حسب التاريخ</h4><svg viewBox="0 0 ${W} ${H}" dir="ltr" aria-hidden="true">${grid}${days}${lines}</svg>
+            <figcaption>${rows.map(row => `<span><i style="--line:${row.color}"></i>${row.name} <b dir="ltr">${latest(row) == null ? '—' : latest(row) + '%'}</b></span>`).join('')}<span><i data-goal></i>هدف <b dir="ltr">80%</b></span></figcaption>
+            <div class="dash-sr"><table><caption>التقدم حسب التاريخ</caption><tr><th>التاريخ</th>${rows.map(row => `<th>${row.name}</th>`).join('')}</tr>${list.map((s, i) => `<tr><td>${date(s.date)}</td>${rows.map(row => `<td>${row.values[i] == null ? 'لم يُقس' : row.values[i] + '%'}</td>`).join('')}</tr>`).join('')}</table></div></figure>`;
+    }
+    // The same chart on a PDF page's canvas: left/top/width/height of the plot in pixels.
+    function progressDrawing(c, text, account, left, top, width, height) {
+        const { list, rows } = progressOf(account), x = i => list.length < 2 ? left + width / 2 : left + i * width / (list.length - 1), y = v => top + (100 - v) * height / 100, every = Math.ceil(list.length / 6);
+        for (const v of [0, 20, 40, 60, 80, 100]) { c.strokeStyle = v === 80 ? '#64748b' : '#e2e8f0'; c.lineWidth = v === 80 ? 3 : 2; c.setLineDash(v === 80 ? [14, 10] : []); c.beginPath(); c.moveTo(left, y(v)); c.lineTo(left + width, y(v)); c.stroke(); text(`${v}%`, left - 14, y(v), 19, '#587082', 'right', v === 80 ? 800 : 600); }
+        c.setLineDash([]); list.forEach((s, i) => { if (!(i % every) || i === list.length - 1) text(date(s.date).slice(0, 5), x(i), top + height + 30, 19, '#587082', 'center', 600); });
+        for (const row of rows) {
+            c.strokeStyle = c.fillStyle = row.color; c.lineWidth = 5; c.lineJoin = 'round'; c.beginPath(); let started = false;
+            row.values.forEach((v, i) => { if (v == null) return; if (started) c.lineTo(x(i), y(v)); else c.moveTo(x(i), y(v)); started = true; }); c.stroke();
+            row.values.forEach((v, i) => { if (v == null) return; c.fillStyle = row.color; c.beginPath(); c.arc(x(i), y(v), 9, 0, 7); c.fill(); });
+        }
+        let right = left + width;
+        for (const row of rows) { const label = `${row.name} ${latest(row) == null ? '—' : `\u2066${latest(row)}%\u2069`}`; c.fillStyle = row.color; c.beginPath(); c.arc(right - 10, top + height + 74, 9, 0, 7); c.fill(); text(label, right - 30, top + height + 74, 21, '#18394b', 'right', 700); right -= c.measureText(label).width + 70; }
+    }
     // تدريب النطق: each sound by level as a colour grid (green reached 80% twice, gold working, dash not practised),
     // the latest test, the error patterns and home practice, from the app's own summary of the child.
     const ARTIC_LEVELS = [['syllables', 'مقاطع'], ['words', 'كلمات'], ['phrases', 'عبارات'], ['sentences', 'جمل'], ['stories', 'قصص']];
@@ -494,7 +534,7 @@
     const assessmentSection = a => `<section class="dash-app dash-assessment" style="--app:#475569"><header><h3>${esc(a.title)}</h3><span class="dash-source" data-from="${a.from.role}">${esc(sourceLabel(a.from))}</span><span class="dash-level">${a.date ? date(a.date) : date(a.from.exported)}</span>${a.ref.startsWith('cloud:') ? `<button type="button" class="dash-icon dash-danger" data-remove-assessment="${esc(a.ref)}" aria-label="حذف هذا التقييم من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button>` : ''}</header>
         ${a.sections.filter(section => section.items.length).map(section => `<details><summary>${esc(section.title)} <small>(${section.items.length})</small></summary><dl>${section.items.map(item => `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value).replace(/\n/g, '<br>')}</dd></div>`).join('')}</dl></details>`).join('')}</section>`;
     // ---- Board tools for the clinic's database ----
-    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic', 'bw', 'fluency', 'aural'];
+    const APP_IDS = ['voc', 'senb', 'taffaha', 'follow', 'arabicsounds', 'auditory-rehabilitation', 'articulation', 'english-artic', 'bw', 'fluency', 'aural', 'songs'];
     // Two taps for anything that deletes: the first turns the button red for three seconds.
     function twoTaps(button, action, again = 'اضغط مرة أخرى للتأكيد') {
         button.onclick = async () => {
@@ -528,7 +568,7 @@
     }
     // «مشاركة مع الأهل»: a clear message for the parents, in Arabic or English (switch in the window). Every item is on its
     // own line; the child's number stands alone as six plain digits, so Arabic text around it can never flip it.
-    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Syllable Builder', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation' };
+    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Syllable Builder', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation', songs: 'Yalla Sing' };
     const LTR = '\u200E';
     function parentMessage(child, apps, lang) {
         const number = String(child.code || '').replace(/\D/g, ''), until = date(child.until), links = apps.map(app => [lang === 'en' ? (NAME_EN[app.id] || app.name) : app.name, new URL(app.url, location.href).href]);
@@ -800,6 +840,7 @@
                 text(label, W - M, y + 18, 24); box(right - track, y + 4, track, 28, '#eaf0f4', 14); if (s.percent) box(right - track, y + 4, Math.max(28, track * s.percent / 100), 28, app.color, 14);
                 text(s.percent == null ? 'لم يُقيّم' : `${s.percent}%  (${s.correct}/${s.total})`, M, y + 18, 22, '#18394b', 'left'); y += 62;
             }
+            if (progressOf(account).rows.length) { ensure(420); text('التقدم حسب التاريخ', W - M, y + 18, 24, app.color); progressDrawing(c, text, account, M + 80, y + 56, W - 2 * M - 110, 230); y += 400; }
             if (goals) for (const [state, title, rows, color] of [['working', 'نعمل عليها الآن', goals.working, '#c0392b'], ['done', 'تحققت', goals.done, '#2f7a52'], ['suggested', 'مقترحة', goals.suggested, '#a16207']]) {
                 if (!rows.length) continue; ensure(70); text(`${title} (${rows.length})`, W - M, y + 18, 24, color); y += 44;
                 for (const row of rows) { ensure(46); text(row.text.length > 70 ? row.text.slice(0, 68) + '…' : row.text, W - M - 20, y + 14, 21, '#18394b', 'right', 600); text(state === 'suggested' ? 'مقترح' : row.percent == null ? '—' : `${row.percent}%`, M, y + 14, 21, color, 'left'); y += 40; }

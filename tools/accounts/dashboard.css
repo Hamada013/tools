@@ -313,3 +313,8 @@ body{background:var(--paper);-webkit-font-smoothing:antialiased}
 .dash-gender button:focus-visible{outline:3px solid #0284c7;outline-offset:2px}
 .dash-gender-face{width:48px;height:48px;stroke:none}
 .dash-add-form .dash-gender{justify-content:center;margin:12px 0}.dash-add-form .dash-gender-face{width:72px;height:72px}
+/* Progress by date (one line per skill, dashed 80% line) */
+.dash-progress{margin:0}.dash-progress svg{display:block;width:100%;height:auto;max-width:720px;margin:auto}.dash-progress text{direction:ltr;font:600 13px Cairo,system-ui,sans-serif;fill:#587082;stroke:none}.dash-progress text[data-goal]{font-weight:800}
+.dash-progress line{stroke:#e2e8f0}.dash-progress line[data-goal]{stroke:#64748b;stroke-width:2;stroke-dasharray:7 6}.dash-progress path{fill:none;stroke:var(--line);stroke-width:3;stroke-linejoin:round}.dash-progress circle{fill:var(--line);stroke:#fff;stroke-width:2}
+.dash-progress figcaption{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;margin-top:8px;font-size:14px;font-weight:700}.dash-progress figcaption span{display:inline-flex;align-items:center;gap:6px}.dash-progress figcaption i{width:14px;height:14px;border-radius:50%;background:var(--line)}.dash-progress figcaption i[data-goal]{width:22px;height:0;border-radius:0;border-top:2px dashed #64748b;background:none}
+@media(max-width:600px){.dash-progress text{font-size:22px}}
