@@ -550,7 +550,7 @@
             <div class="dash-cloud-apps${genderOf(child.cloud.gender) ? '' : ' dash-need'}"><span>صبي أو بنت:</span>${genderButtons(child.cloud.gender)}</div>
             <div class="dash-cloud-apps${child.cloud.until ? '' : ' dash-need'}" role="group" aria-label="مدة حساب الطفل"><span>مدة الحساب:</span>${[3, 6, 9, 12].map(m => `<button type="button" class="dash-pill" data-months="${m}" aria-pressed="${child.cloud.months === m}">${m} أشهر</button>`).join('')}
                 <small class="dash-until" data-state="${!child.cloud.until ? 'none' : Date.parse(child.cloud.until) < Date.now() ? 'ended' : 'ok'}">${!child.cloud.until ? 'اختر المدة ليفتح الأهل التطبيقات' : Date.parse(child.cloud.until) < Date.now() ? `انتهت في ${date(child.cloud.until)} · مقفل حتى التجديد` : `صالح حتى ${date(child.cloud.until)}`}</small></div>
-            <div class="dash-cloud-actions"><button type="button" class="dash-pill" data-share-parents>مشاركة مع الأهل (الاسم والرقم)</button><button type="button" class="dash-icon dash-danger" data-cloud-remove aria-label="حذف ${esc(child.name)} من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button></div></div>`;
+            <div class="dash-cloud-actions"><button type="button" class="dash-pill" data-share-parents>مشاركة مع الأهل</button><button type="button" class="dash-icon dash-danger" data-cloud-remove aria-label="حذف ${esc(child.name)} من قاعدة البيانات" title="حذف من قاعدة البيانات">${TRASH}</button></div></div>`;
     }
     function wireCloudTools(host, child) {
         const C = window.SpeechCloud; if (!C || !cloud.user) return;
@@ -569,18 +569,15 @@
     // «مشاركة مع الأهل»: a clear message for the parents, in Arabic or English (switch in the window). Every item is on its
     // own line; the child's number stands alone as six plain digits, so Arabic text around it can never flip it.
     const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Syllable Builder', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation', songs: 'Yalla Sing' };
-    const LTR = '\u200E';
-    function parentMessage(child, apps, lang) {
-        const number = String(child.code || '').replace(/\D/g, ''), until = date(child.until), links = apps.map(app => [lang === 'en' ? (NAME_EN[app.id] || app.name) : app.name, new URL(app.url, location.href).href]);
-        return lang === 'en'
-            ? [`${child.name}: sign-in for the clinic apps`, '', 'Child’s name:', child.name, '', 'Child number:', number, '', 'Valid until:', until, '', 'Open each app, then type the name and the number:', '', ...links.flatMap(([name, url]) => [name, url, ''])].join('\n').trim()
-            // Left-to-right marks keep a link (and the number and date) whole inside Arabic text, e.g. the last «/» in place.
-            : [`دخول ${child.name} إلى تطبيقات العيادة`, '', 'اسم الطفل:', child.name, '', 'رقم الطفل:', LTR + number + LTR, '', 'صالح حتى:', LTR + until + LTR, '', 'افتح كل تطبيق، ثم اكتب الاسم والرقم:', '', ...links.flatMap(([name, url]) => [name, LTR + url + LTR, ''])].join('\n').trim();
-    }
-    // The parents' personal link (2026-11-30): it opens «تطبيقاتي» showing only this child's apps, and the first app they
-    // open signs in by itself with the name and number. The name and number stay valid on their own as before.
+    // One private link signs the parents in by itself (2026-12-26): the link is a random key, with no name or number, and it
+    // stands alone on its line without any invisible mark (WhatsApp took such a mark into the address: «404»).
     const APPS_PAGE = 'https://hamada013.github.io/apps/';
-    const personalLink = (child, apps) => `${APPS_PAGE}#c=${String(child.code || '').replace(/\D/g, '')}&n=${encodeURIComponent(child.name)}&a=${apps.map(app => app.id).join(',')}`;
+    function parentMessage(child, apps, lang, link) {
+        const until = date(child.until), names = apps.map(app => lang === 'en' ? (NAME_EN[app.id] || app.name) : app.name).join(lang === 'en' ? ', ' : '، ');
+        return lang === 'en'
+            ? [`${child.name}: your page from the clinic`, '', 'Open this link, there is nothing to type:', '', link, '', `Inside: ${names}. New apps appear there by themselves.`, 'The link is private: please do not pass it on.', `Valid until: ${until}`].join('\n')
+            : [`صفحة ${child.name} من العيادة`, '', 'افتحوا هذا الرابط، ولا حاجة إلى كتابة أي شيء:', '', link, '', `فيها: ${names}. وكل تطبيق جديد يظهر فيها وحده.`, 'الرابط خاص بكم، فلا ترسلوه إلى أحد.', `صالح حتى: ${until}`].join('\n');
+    }
     let qrLibrary;
     const loadQR = () => qrLibrary ||= new Promise((resolve, reject) => { const script = document.createElement('script'); script.src = 'vendor/qrcode.js'; script.onload = () => resolve(window.qrcode); script.onerror = reject; document.head.append(script); });
     async function qrSvg(text) { const qrcode = await loadQR(), qr = qrcode(0, 'M'); qr.addData(unescape(encodeURIComponent(text))); qr.make(); return qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); }
@@ -593,14 +590,13 @@
         }
         joinBox.innerHTML = '<h2>مشاركة مع الأهل</h2><p>جارٍ التجهيز…</p>'; joinBox.showModal();
         try {
-            await window.SpeechCloud.ticket(child);
             let lang = 'ar';
-            const link = personalLink(child, apps), qr = await qrSvg(link).catch(() => '');
+            const link = `${APPS_PAGE}#k=${await window.SpeechCloud.ticket(child)}`, qr = await qrSvg(link).catch(() => '');
             const draw = () => {
-                const text = (lang === 'en' ? `Open ${child.name}'s apps (one tap, no typing):\n${link}\n\n` : `افتح تطبيقات ${child.name} بضغطة واحدة دون كتابة:\n${LTR}${link}${LTR}\n\nأو استخدم الاسم والرقم:\n\n`) + parentMessage(child, apps, lang);
+                const text = parentMessage(child, apps, lang, link);
                 joinBox.innerHTML = `<h2>مشاركة مع الأهل · ${esc(child.name)}</h2>
                     <div class="dash-lang" role="group" aria-label="لغة الرسالة"><button type="button" data-lang="ar" aria-pressed="${lang === 'ar'}">العربية</button><button type="button" data-lang="en" aria-pressed="${lang === 'en'}" lang="en">English</button></div>
-                    <div class="dash-share-link">${qr ? `<div class="dash-qr" role="img" aria-label="رمز QR للرابط">${qr}</div>` : ''}<div><p>${lang === 'en' ? 'Personal link: opens only this child’s apps, no typing.' : 'الرابط الشخصي: يفتح تطبيقات الطفل فقط، دون كتابة. أو امسح الرمز بكاميرا الهاتف.'}</p><code dir="ltr">${esc(link)}</code>
+                    <div class="dash-share-link">${qr ? `<div class="dash-qr" role="img" aria-label="رمز QR للرابط">${qr}</div>` : ''}<div><p>${lang === 'en' ? 'Private link: opens only this child’s page, no typing.' : 'رابط خاص: يفتح صفحة الطفل فقط دون كتابة. أو امسح الرمز بكاميرا الهاتف.'}</p><code dir="ltr">${esc(link)}</code>
                         <div class="dash-share-actions"><a class="dash-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">${lang === 'en' ? 'WhatsApp' : 'واتساب'}</a><button type="button" data-copy-link>${lang === 'en' ? 'Copy link' : 'نسخ الرابط'}</button></div></div></div>
                     <details class="dash-share-text"><summary>${lang === 'en' ? 'Full message' : 'الرسالة كاملة'}</summary><pre class="dash-join-message" dir="${lang === 'en' ? 'ltr' : 'rtl'}" lang="${lang}">${esc(text)}</pre></details>
                     <footer>${navigator.share ? `<button type="button" data-share>${lang === 'en' ? 'Share' : 'مشاركة'}</button>` : ''}<button type="button" data-copy>${lang === 'en' ? 'Copy' : 'نسخ النص'}</button><button type="button" data-done>${lang === 'en' ? 'Done' : 'تم'}</button></footer>`;
@@ -741,7 +737,7 @@
         const addBox = host.querySelector('.dash-add-app'), addButton = host.querySelector('[data-add-app]');
         if (addBox && addButton) addButton.onclick = () => {
             const have = new Set(child.cloud.apps || []), free = APP_IDS.filter(id => !have.has(id));
-            addBox.innerHTML = free.length ? `<p>أضف تطبيقاً لـ ${esc(child.name)}: يظهر عند الأهل بنفس الاسم والرقم.</p><div>${free.map(id => { const app = APPS.find(item => item.id === id); return `<button type="button" class="dash-pill" style="--app:${app.color}" data-add-id="${id}">${badge(app, 's')}${esc(app.name)}</button>`; }).join('')}</div>` : '<p>الطفل مضاف إلى كل التطبيقات.</p>';
+            addBox.innerHTML = free.length ? `<p>أضف تطبيقاً لـ ${esc(child.name)}: يظهر عند الأهل وحده.</p><div>${free.map(id => { const app = APPS.find(item => item.id === id); return `<button type="button" class="dash-pill" style="--app:${app.color}" data-add-id="${id}">${badge(app, 's')}${esc(app.name)}</button>`; }).join('')}</div>` : '<p>الطفل مضاف إلى كل التطبيقات.</p>';
             addBox.hidden = !addBox.hidden; addButton.setAttribute('aria-expanded', String(!addBox.hidden));
             addBox.querySelectorAll('[data-add-id]').forEach(button => { button.onclick = async () => { button.disabled = true; try { await window.SpeechCloud.setApps(child.cloud.id, [...have, button.dataset.addId]); await refreshCloud(); } catch (error) { cloud.error = window.SpeechCloud.explain(error); route(); } }; });
         };
