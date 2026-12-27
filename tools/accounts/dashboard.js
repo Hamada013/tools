@@ -74,21 +74,25 @@
             read: child => ({ level: child.level || child.senb?.level, plan: child.senb?.intervention || null, roadmap: child.senb?.roadmap || null,
                 sessions: (child.senb?.sessions || []).filter(s => !s.partial).map(s => ({ date: s.date || s.startedAt, kind: s.kind, source: s.source || s.mode || s.activity, skills: skillsOf(s.records), raw: s })) }) },
         { id: 'taffaha', logo: '../../syllables-builder/assets/icons/icon-192.png', name: 'مقطع', color: '#059669', key: 'syllables-builder-v1', url: '../../syllables-builder/', goals: '../../syllables-builder/assets/intervention-goals.js',
-            skills: { picture: 'المقاطع والصورة', count: 'الصورة وعدد المقاطع' },
-            sources: { picture: 'المقاطع والصورة', count: 'الصورة وعدد المقاطع' },
-            // Answers are saved one by one; a session is the set of answers with the same session id.
+            // The sound train: eight stations, shown here as four skills. Every measured session counts (kind assessment); what the
+            // child says at home is not marked (ok: null) and does not count. attempts are the answers from before 2026-12-27.
+            skills: { units: 'الكلمات والمقاطع', rhyme: 'القافية', edges: 'أول وآخر صوت', phonemes: 'جمع الأصوات وفصلها وتبديلها' },
+            sources: { road: 'القطار', practice: 'تدريب', test: 'اختبار' },
+            lines: [['الكلمات والمقاطع', '#2f5fb3', s => percentOf(s.skills.units)], ['القافية', '#1a7f4b', s => percentOf(s.skills.rhyme)], ['أول وآخر صوت', '#c2478a', s => percentOf(s.skills.edges)], ['الأصوات', '#6745ab', s => percentOf(s.skills.phonemes)]],
+            table: account => progressChart(account),
             read: child => {
-                const groups = new Map();
+                const groups = new Map(), SKILL = { sentence: 'units', syllable: 'units', rhyme: 'rhyme', first: 'edges', last: 'edges' };
+                const count = (session, station, ok) => { const skill = session.skills[SKILL[station] || 'phonemes'] ||= { correct: 0, total: 0 }; skill.total++; if (ok) skill.correct++; };
                 for (const attempt of child.taffaha?.attempts || []) {
                     if (!attempt.completed) continue;
-                    const id = attempt.sessionId || attempt.date?.slice(0, 10);
-                    const session = groups.get(id) || { date: attempt.date, kind: 'assessment', source: attempt.mode, skills: {}, raw: { records: [] } };
-                    const skill = session.skills[attempt.mode] ||= { correct: 0, total: 0 };
-                    skill.total++; if (attempt.correct && attempt.firstTry) skill.correct++;
-                    session.raw.records.push({ key: attempt.wordId, domain: attempt.mode, correct: attempt.correct && attempt.firstTry ? 1 : 0, total: 1, count: attempt.count });
+                    const id = attempt.sessionId || attempt.date?.slice(0, 10), right = attempt.correct && attempt.firstTry;
+                    const session = groups.get(id) || { date: attempt.date, kind: 'assessment', source: 'test', by: attempt.by, skills: {}, raw: { records: [] } };
+                    count(session, attempt.mode === 'count' ? 'syllable' : 'blend', right);
+                    session.raw.records.push({ key: attempt.wordId, domain: attempt.mode, correct: right ? 1 : 0, total: 1, count: attempt.count });
                     groups.set(id, session);
                 }
-                return { level: child.level || child.taffaha?.level, plan: child.taffaha?.intervention || null, sessions: [...groups.values()] };
+                const now = (child.taffaha?.sessions || []).filter(s => s.records?.length).map(s => { const session = { date: s.date, kind: s.records.some(r => r.ok != null) ? 'assessment' : 'practice', source: s.mode, by: s.by, skills: {}, raw: s }; for (const r of s.records) if (r.ok != null) count(session, r.s, r.ok === 1); return session; });
+                return { level: child.level || child.taffaha?.level, plan: child.taffaha?.intervention || null, sessions: [...groups.values(), ...now] };
             } },
         { id: 'arabicsounds', logo: '../../arabic-sounds/icons/icon-192.png', name: 'أصواتي العربية', color: '#d97706', key: 'arabicsounds-children-v1', url: '../../arabic-sounds/', goals: '../../arabic-sounds/assets/intervention-goals.js',
             skills: { pair: 'تمييز أصوات الكلام', 'ling-detection': 'اكتشاف أصوات لينغ', 'ling-identification': 'التعرف على أصوات لينغ', matching: 'المطابقة', memory: 'الذاكرة' },
@@ -387,6 +391,7 @@
     // A goal's value: the therapist's rating when newer than the last measured session, else the app's estimate.
     function goalStates(bank, plan, child) {
         if (!bank || !plan?.goals?.length) return null;
+        if (bank.migrate) plan = { ...plan, goals: bank.migrate(plan.goals).goals }; // goals with older names
         if (plan.goals.some(goal => goal.prefix)) plan = { ...plan, goals: plan.goals.flatMap(goal => goal.prefix ? bank.GOALS.flatMap(long => long.short).filter(item => item.id.startsWith(goal.prefix + '.')).map(item => ({ id: item.id })) : [goal]) };
         let estimates = {}; try { estimates = bank.estimate?.(child) || {}; } catch {}
         const rows = plan.goals.filter(goal => bank.short(goal.id)).map(goal => {
@@ -584,7 +589,7 @@
     }
     // «مشاركة مع الأهل»: a clear message for the parents, in Arabic or English (switch in the window). Every item is on its
     // own line; the child's number stands alone as six plain digits, so Arabic text around it can never flip it.
-    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Syllable Builder', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation', songs: 'Yalla Sing', naming: "What's My Name?" };
+    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Sound Train', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation', songs: 'Yalla Sing', naming: "What's My Name?" };
     // One private link signs the parents in by itself (2026-12-26): the link is a random key, with no name or number, and it
     // stands alone on its line without any invisible mark (WhatsApp took such a mark into the address: «404»).
     const APPS_PAGE = 'https://hamada013.github.io/apps/';
