@@ -612,7 +612,7 @@
         joinBox.innerHTML = '<h2>مشاركة مع الأهل</h2><p>جارٍ التجهيز…</p>'; joinBox.showModal();
         try {
             let lang = 'ar';
-            const link = `${APPS_PAGE}#k=${await window.SpeechCloud.ticket(child)}`, qr = await qrSvg(link).catch(() => '');
+            const link = `${APPS_PAGE}?k=${await window.SpeechCloud.ticket(child)}`, qr = await qrSvg(link).catch(() => '');
             const draw = () => {
                 const text = parentMessage(child, apps, lang, link);
                 joinBox.innerHTML = `<h2>مشاركة مع الأهل · ${esc(child.name)}</h2>
