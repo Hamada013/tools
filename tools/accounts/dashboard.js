@@ -61,7 +61,7 @@
     const APPS = [
         { id: 'voc', logo: '../../vocabulary-builder/icons/icon-192.png', name: 'كلمة', color: '#0284c7', key: 'vocabulary-builder-v1', url: '../../vocabulary-builder/', goals: '../../vocabulary-builder/assets/intervention-goals.js',
             skills: { receptive: 'الفهم', expressive: 'التعبير' },
-            sources: { workplace: 'مساحة العمل', test: 'اختبار الفهم', rapid: 'اختبار التسمية', matching: 'المطابقة', memory: 'الذاكرة', where: 'وين؟' },
+            sources: { workplace: 'مساحة العمل', test: 'اختبار الفهم', rapid: 'اختبار التسمية', matching: 'المطابقة', memory: 'الذاكرة', where: 'وين؟', lesson: 'الدروس' },
             // 2026-12-01: the app's road map (training days, review every 4 days, missed words come back).
             table: account => vocRoad(account.roadmap),
             read: child => ({ level: child.level, plan: child.intervention || null, roadmap: child.roadmap || null,
