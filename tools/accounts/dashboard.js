@@ -120,7 +120,7 @@
                 });
                 return { level: null, plan: child.intervention || null, sessions };
             } },
-        { id: 'aural', logo: '../../aural-rehabilitation-/icons/icon-192.png', name: 'التأهيل السمعي', color: '#0369a1', key: 'aural-rehabilitation-children-v1', url: '../../aural-rehabilitation-/', goals: ['../../aural-rehabilitation-/assets/lessons.js', '../../aural-rehabilitation-/assets/intervention-goals.js'],
+        { id: 'aural', logo: '../../aural-rehabilitation-/icons/icon-192.png', name: 'روتيني', color: '#0369a1', key: 'aural-rehabilitation-children-v1', url: '../../aural-rehabilitation-/', goals: ['../../aural-rehabilitation-/assets/lessons.js', '../../aural-rehabilitation-/assets/intervention-goals.js'],
             skills: { 'b-routines': 'روتين اليوم', 'b-mess': 'الفوضى', 'b-move': 'يلّا نتحرّك', 'my-house': 'بيتي', 'my-kitchen': 'مطبخي', transport: 'مواصلات', buses: 'الباصات', animals: 'الحيوانات', pets: 'قطط وكلاب', body: 'جسمي', faces: 'وجوه ومشاعر', food: 'طعامنا', fruits: 'فواكه وخضار', zoo: 'حديقة الحيوان', monkeys: 'القرود', birds: 'الطيور', nature: 'الطبيعة', bugs: 'الحشرات', ocean: 'البحر', sharks: 'القرش والحوت', clothes: 'الملابس', hats: 'القبّعات والأحذية', colours: 'الألوان', shapes: 'الأشكال والأعداد', jobs: 'المهن', fire: 'رجال الإطفاء', family: 'عائلتي', hobbies: 'هواياتنا', tales: 'الحكايات الخيالية', pony: 'سامي يركب المهر', shop: 'سامي يتسوّق', picnic: 'سيران عند النهر', birthday: 'عيد ميلاد سامي' },
             sources: { station: 'محطة' },
             // Each station play is one entry in child.aural.log ({t, l: lesson, v: level, s: station, pct}).
@@ -600,7 +600,7 @@
     }
     // «مشاركة مع الأهل»: a clear message for the parents, in Arabic or English (switch in the window). Every item is on its
     // own line; the child's number stands alone as six plain digits, so Arabic text around it can never flip it.
-    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Sound Train', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'My Artic', aural: 'Aural Rehabilitation', songs: 'Yalla Sing', naming: "What's My Name?" };
+    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Sound Train', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'My Artic', aural: 'My Routine', songs: 'Yalla Sing', naming: "What's My Name?" };
     // One private link signs the parents in by itself (2026-12-26): the link is a random key, with no name or number, and it
     // stands alone on its line without any invisible mark (WhatsApp took such a mark into the address: «404»).
     const APPS_PAGE = 'https://hamada013.github.io/apps/';
