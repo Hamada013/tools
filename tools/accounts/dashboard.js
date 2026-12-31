@@ -134,7 +134,7 @@
                 const played = [...new Set(log.map(play => `${play.l}.${play.v}`))];
                 return { level: null, plan: child.intervention || (played.length ? { goals: played.map(key => ({ prefix: key })) } : null), sessions: [...days.values()] };
             } },
-        { id: 'articulation', logo: '../../speech-sound-arctic-/icons/icon-192.png', name: 'تدريب النطق', color: '#e11d48', key: 'articulation-children-v1', url: '../../speech-sound-arctic-/',
+        { id: 'articulation', logo: '../../speech-sound-arctic-/icons/icon-192.png', name: 'نطقي', color: '#e11d48', key: 'articulation-children-v1', url: '../../speech-sound-arctic-/',
             // The goal file reads the plan engine's patterns, so the engine runs first.
             goals: ['../../speech-sound-arctic-/assets/therapy.js', '../../speech-sound-arctic-/assets/intervention-goals.js'],
             skills: { syllables: 'المقاطع', words: 'الكلمات', phrases: 'العبارات', sentences: 'الجمل', stories: 'القصص', approaches: 'المناهج' },
@@ -143,8 +143,8 @@
             // every sound by level for the table below. Home practice is shown apart and never counts here.
             read: child => ({ level: null, plan: child.intervention || null, sessions: (child.summary?.sessions || []).map(s => ({ date: s.date, kind: 'assessment', source: s.part, skills: { [s.part]: { correct: s.percent ?? 0, total: 100 } }, raw: s })) }),
             table: account => articulationTable(account) },
-        { id: 'english-artic', logo: '../../English-speech-artic/icons/icon-192.png', name: 'Speech Sounds', color: '#0284c7', key: 'english-artic-children-v1', url: '../../English-speech-artic/',
-            // English articulation (General American): the same plan engine and summary as تدريب النطق, sounds by id (p, th, s+C…).
+        { id: 'english-artic', logo: '../../English-speech-artic/icons/icon-192.png', name: 'My Artic', color: '#0284c7', key: 'english-artic-children-v1', url: '../../English-speech-artic/',
+            // English articulation (General American): the same plan engine and summary as نطقي, sounds by id (p, th, s+C…).
             goals: ['../../English-speech-artic/assets/therapy.js', '../../English-speech-artic/assets/intervention-goals.js'],
             skills: { syllables: 'Syllables', words: 'Words', phrases: 'Phrases', sentences: 'Sentences', stories: 'Stories', approaches: 'Approaches' },
             sources: { syllables: 'Syllables', words: 'Words', phrases: 'Phrases', sentences: 'Sentences', stories: 'Stories', approaches: 'Approaches' },
@@ -230,7 +230,7 @@
         let right = left + width;
         for (const row of rows) { const label = `${row.name} ${latest(row) == null ? '—' : `\u2066${latest(row)}%\u2069`}`; c.fillStyle = row.color; c.beginPath(); c.arc(right - 10, top + height + 74, 9, 0, 7); c.fill(); text(label, right - 30, top + height + 74, 21, '#18394b', 'right', 700); right -= c.measureText(label).width + 70; }
     }
-    // تدريب النطق: each sound by level as a colour grid (green reached 80% twice, gold working, dash not practised),
+    // نطقي: each sound by level as a colour grid (green reached 80% twice, gold working, dash not practised),
     // the latest test, the error patterns and home practice, from the app's own summary of the child.
     const ARTIC_LEVELS = [['syllables', 'مقاطع'], ['words', 'كلمات'], ['phrases', 'عبارات'], ['sentences', 'جمل'], ['stories', 'قصص']];
     function articulationTable(account) {
@@ -600,7 +600,7 @@
     }
     // «مشاركة مع الأهل»: a clear message for the parents, in Arabic or English (switch in the window). Every item is on its
     // own line; the child's number stands alone as six plain digits, so Arabic text around it can never flip it.
-    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Sound Train', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'Speech Sounds', aural: 'Aural Rehabilitation', songs: 'Yalla Sing', naming: "What's My Name?" };
+    const NAME_EN = { voc: 'Vocabulary Builder', senb: 'Sentence Builder', taffaha: 'Sound Train', follow: 'Follow Directions', arabicsounds: 'My Arabic Sounds', 'auditory-rehabilitation': 'Sounds Around Me', articulation: 'Arabic Articulation', 'english-artic': 'My Artic', aural: 'Aural Rehabilitation', songs: 'Yalla Sing', naming: "What's My Name?" };
     // One private link signs the parents in by itself (2026-12-26): the link is a random key, with no name or number, and it
     // stands alone on its line without any invisible mark (WhatsApp took such a mark into the address: «404»).
     const APPS_PAGE = 'https://hamada013.github.io/apps/';
