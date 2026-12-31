@@ -61,11 +61,12 @@
     const APPS = [
         { id: 'voc', logo: '../../vocabulary-builder/icons/icon-192.png', name: 'كلمة', color: '#0284c7', key: 'vocabulary-builder-v1', url: '../../vocabulary-builder/', goals: '../../vocabulary-builder/assets/intervention-goals.js',
             skills: { receptive: 'الفهم', expressive: 'التعبير' },
+            lines: [['الفهم', '#0284c7', s => s.kind === 'assessment' ? percentOf(s.skills.receptive) : null], ['التعبير', '#1a7f4b', s => s.kind === 'assessment' ? percentOf(s.skills.expressive) : null]],
             sources: { workplace: 'مساحة العمل', test: 'اختبار الفهم', rapid: 'اختبار التسمية', matching: 'المطابقة', memory: 'الذاكرة', where: 'وين؟', lesson: 'الدروس' },
             // 2026-12-01: the app's road map (training days, review every 4 days, missed words come back).
-            table: account => vocRoad(account.roadmap),
+            table: account => progressChart(account) + vocRoad(account.roadmap),
             read: child => ({ level: child.level, plan: child.intervention || null, roadmap: child.roadmap || null,
-                sessions: (child.sessions || []).filter(s => !s.partial).map(s => ({ date: s.date || s.started, kind: s.kind, source: s.source, skills: skillsOf(s.records, s.domain), raw: s })) }) },
+                sessions: (child.sessions || []).filter(s => !s.partial && s.lang !== 'en').map(s => ({ date: s.date || s.started, kind: s.kind, source: s.source, skills: skillsOf(s.records, s.domain), raw: s })) }) },
         { id: 'senb', logo: '../../sentences-builder/assets/icons/icon-192.png', name: 'جملة', color: '#7c3aed', key: 'sentences-builder-v1', url: '../../sentences-builder/', goals: '../../sentences-builder/assets/intervention-goals.js',
             skills: { receptive: 'فهم الجمل', expressive: 'التعبير بالجمل' },
             sources: { workplace: 'لوحة الجمل', comprehension: 'اختبار الفهم', expressive: 'اختبار التعبير', game: 'البطاقة الناقصة', repetition: 'التكرار' },
@@ -268,15 +269,27 @@
     const normalizeName = name => String(name || '').normalize('NFKC').replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ').trim().toLocaleLowerCase();
     const LINKS_KEY = 'speech-dashboard-links-v1', LOCK_KEY = 'speech-dashboard-therapist', IMPORTS_KEY = 'speech-dashboard-imports-v1', DEVICE_KEY = 'speech-device-id-v1';
     const store = { get: (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }, set: (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } } };
+    // كلمة can also be played in English (2026-12-31): its English sessions, plan and road are shown as a report of their own.
+    const twin = {};
+    const english = app => twin[app.id] ||= { ...app, name: `${app.name} بالإنكليزية`, twin: true };
+    function readAll(app, child) {
+        const out = [{ app, child, tag: '', read: app.read(child) }], mine = app.id === 'voc' ? (child.sessions || []).filter(s => s.lang === 'en') : [];
+        if (mine.length || child.en?.roadmap?.list?.length) {
+            const own = { ...child, sessions: mine.map(({ lang, ...rest }) => rest), intervention: child.en?.intervention || null, roadmap: child.en?.roadmap || null };
+            if (!out[0].read.sessions.length && !(child.roadmap?.list || []).length) out.length = 0; // only English so far
+            out.push({ app: english(app), child: own, tag: ':en', read: app.read(own) });
+        }
+        for (const { read } of out) read.sessions = read.sessions.filter(s => s.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+        return out;
+    }
     function accounts() {
         const out = [];
         for (const app of APPS) {
             const data = store.get(app.key, null);
             for (const child of data?.children || []) {
                 if (!child?.id || child.role === 'admin' || data.deletedChildren?.[child.id]) continue;
-                let read; try { read = app.read(child); } catch { continue; }
-                read.sessions = read.sessions.filter(s => s.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-                out.push({ ref: `${app.id}:${child.id}`, app, id: child.id, name: child.name || 'بدون اسم', created: child.created, child, from: null, ...read });
+                let all; try { all = readAll(app, child); } catch { continue; }
+                for (const one of all) out.push({ ref: `${app.id}:${child.id}${one.tag}`, app: one.app, id: child.id, name: child.name || 'بدون اسم', created: child.created, child: one.child, from: null, ...one.read });
             }
         }
         // Progress from other devices' child files; this device's own files are already shown above.
@@ -285,9 +298,8 @@
             if (file.device === here) continue;
             for (const entry of file.accounts) {
                 const app = APPS.find(item => item.id === entry.app), child = entry.child; if (!app) continue;
-                let read; try { read = app.read(child); } catch { continue; }
-                read.sessions = read.sessions.filter(s => s.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
-                out.push({ ref: `file:${file.device}:${app.id}:${child.id}`, app, id: child.id, name: child.name || file.child.name, created: child.created, child, from: { ...file.recorder, exported: file.exported, device: file.device }, ...read });
+                let all; try { all = readAll(app, child); } catch { continue; }
+                for (const one of all) out.push({ ref: `file:${file.device}:${app.id}:${child.id}${one.tag}`, app: one.app, id: child.id, name: child.name || file.child.name, created: child.created, child: one.child, from: { ...file.recorder, exported: file.exported, device: file.device }, ...one.read });
             }
         }
         return out;
@@ -363,11 +375,10 @@
             // Progress the apps sent from other devices (this computer's own apps are already shown above).
             for (const rec of cloud.records.get(child.id) || []) {
                 const app = APPS.find(item => item.id === rec.app); if (!app || rec.device === cloud.user?.uid) continue;
-                let read; try { read = app.read(rec.child); } catch { continue; }
-                read.sessions = read.sessions.filter(x => x.date).sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+                let all; try { all = readAll(app, rec.child); } catch { continue; }
                 // Who did each session: the app marks sessions done with the therapist mode open (speech-sync _by).
-                const by = rec.child?._by || {}; for (const x of read.sessions) x.by = by[sessionKey(x.raw)] || null;
-                group.accounts.push({ ref: `cloud:${child.id}:${rec.id}`, app, id: rec.child.id, name: child.name, created: rec.child.created, child: rec.child, from: { role: rec.role, name: rec.label, exported: rec.updated }, ...read });
+                const by = rec.child?._by || {}; for (const one of all) for (const x of one.read.sessions) x.by = by[sessionKey(x.raw)] || null;
+                for (const one of all) group.accounts.push({ ref: `cloud:${child.id}:${rec.id}${one.tag}`, app: one.app, id: rec.child.id, name: child.name, created: rec.child.created, child: one.child, from: { role: rec.role, name: rec.label, exported: rec.updated }, ...one.read });
             }
             for (const a of cloud.assessments.get(child.id) || []) (group.assessments ||= []).push({ ...a, ref: `cloud:${child.id}:${a.id}`, name: child.name, from: { role: 'therapist', name: a.examiner || '', exported: a.saved } });
             groups.set(group.key, group);
@@ -543,7 +554,7 @@
         const t = totals(account), app = account.app;
         const bank = await goalBank(app), goals = goalStates(bank, account.plan, account.child);
         const goalList = (state, title, rows, extra = row => row.percent == null ? 'لم يُقيّم' : `${row.percent}%${row.by === 'app' ? ' · تقدير' : ''}`) => rows.length ? `<div class="dash-goals" data-state="${state}"><h4>${title} <small>(${rows.length})</small></h4>${rows.map(row => `<p><span>${esc(row.text)}</span><b>${state === 'suggested' ? 'مقترح' : extra(row)}</b></p>`).join('')}</div>` : '';
-        return `<section class="dash-app" style="--app:${app.color}"><header><h3 class="dash-app-title">${badge(app, 'l')}</h3><span class="dash-source" data-from="${account.from ? account.from.role : 'here'}">${esc(sourceLabel(account.from))}${account.from ? ' · ' + date(account.from.exported) : ''}</span>${account.level ? `<span class="dash-level" data-level="${account.level}">${LEVELS[account.level] || account.level}</span>` : ''}<a href="${app.url}" class="dash-open">فتح التطبيق</a></header>
+        return `<section class="dash-app" style="--app:${app.color}"><header><h3 class="dash-app-title">${badge(app, 'l')}${app.twin ? `<span>${esc(app.name)}</span>` : ''}</h3><span class="dash-source" data-from="${account.from ? account.from.role : 'here'}">${esc(sourceLabel(account.from))}${account.from ? ' · ' + date(account.from.exported) : ''}</span>${account.level ? `<span class="dash-level" data-level="${account.level}">${LEVELS[account.level] || account.level}</span>` : ''}<a href="${app.url}" class="dash-open">فتح التطبيق</a></header>
             <div class="dash-stats"><div><strong>${t.sessions}</strong><span>جلسات</span></div><div><strong>${t.tests}</strong><span>اختبارات</span></div><div><strong>${t.last ? date(t.last) : '—'}</strong><span>آخر جلسة</span></div></div>
             ${Object.entries(app.skills).map(([id, label]) => bar(label, t.skills[id].percent, app.color, t.skills[id].total ? `<bdi dir="ltr">${t.skills[id].correct} / ${t.skills[id].total}</bdi>` : 'لم يُقيّم')).join('')}${app.table ? app.table(account) : ''}
             ${t.recent.length ? `<h4 class="dash-sub">آخر الاختبارات</h4><ul class="dash-recent">${t.recent.map(s => `<li><span>${date(s.date)}</span><span>${esc(app.sources[s.source] || 'اختبار')}</span><b dir="ltr">${scoreOf(s) ?? '—'}%</b></li>`).join('')}</ul>` : ''}
